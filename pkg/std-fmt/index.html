@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/fmt — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable active" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/fmt</h1><span class="badge badge-law">✓ 6 Lean-replayed laws</span></div><p style="color:var(--muted)">Text formatting, padding, indentation, integer radix helpers, and printing shortcuts.</p><p>LLM compact spec: <a href="../../llm/pkg/std-fmt.md">/llm/pkg/std-fmt.md</a></p><h2 id="functions">Functions (14)</h2><div class="decl searchable" id="functions-center_left_pad" data-search="center_left_pad func center_left_pad(len: int, width: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>center_left_pad</strong></div><span class="decl-line">line 10</span></div><p style="margin:6px 0 8px">Pure helper: left-padding column count for centering text of length `len` in `width`.</p><pre><code>func center_left_pad(len: int, width: int) int</code></pre></div><div class="decl searchable" id="functions-center_right_pad" data-search="center_right_pad func center_right_pad(len: int, width: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>center_right_pad</strong></div><span class="decl-line">line 16</span></div><p style="margin:6px 0 8px">Pure helper: right-padding column count for centering text of length `len` in `width`.</p><pre><code>func center_right_pad(len: int, width: int) int</code></pre></div><div class="decl searchable" id="functions-truncate_len" data-search="truncate_len func truncate_len(len: int, max_len: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>truncate_len</strong></div><span class="decl-line">line 22</span></div><p style="margin:6px 0 8px">Pure helper: clamped truncation target length.</p><pre><code>func truncate_len(len: int, max_len: int) int</code></pre></div><div class="decl searchable" id="functions-pad" data-search="pad func pad(text: str, width: int, fill: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>pad</strong></div><span class="decl-line">line 29</span></div><p style="margin:6px 0 8px">Left-pads text to width bytes using fill (falling back to spaces for remainder).</p><pre><code>func pad(text: str, width: int, fill: str) str</code></pre></div><div class="decl searchable" id="functions-indent" data-search="indent func indent(message: str, width: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>indent</strong></div><span class="decl-line">line 52</span></div><p style="margin:6px 0 8px">Indents every non-empty line of message by width spaces.</p><pre><code>func indent(message: str, width: int) str</code></pre></div><div class="decl searchable" id="functions-center" data-search="center func center(text: str, width: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>center</strong></div><span class="decl-line">line 72</span></div><p style="margin:6px 0 8px">Centers text within width spaces.</p><pre><code>func center(text: str, width: int) str</code></pre></div><div class="decl searchable" id="functions-truncate" data-search="truncate func truncate(text: str, max_len: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>truncate</strong></div><span class="decl-line">line 79</span></div><p style="margin:6px 0 8px">Truncates text to at most max_len bytes.</p><pre><code>func truncate(text: str, max_len: int) str</code></pre></div><div class="decl searchable" id="functions-hex" data-search="hex func hex(n: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>hex</strong></div><span class="decl-line">line 85</span></div><p style="margin:6px 0 8px">Formats an integer in lowercase hexadecimal.</p><pre><code>func hex(n: int) str</code></pre></div><div class="decl searchable" id="functions-bin" data-search="bin func bin(n: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>bin</strong></div><span class="decl-line">line 92</span></div><p style="margin:6px 0 8px">Formats an integer in binary.</p><pre><code>func bin(n: int) str</code></pre></div><div class="decl searchable" id="functions-pad_int" data-search="pad_int func pad_int(n: int, width: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>pad_int</strong></div><span class="decl-line">line 99</span></div><p style="margin:6px 0 8px">Formats an integer zero-padded to at least width characters.</p><pre><code>func pad_int(n: int, width: int) str</code></pre></div><div class="decl searchable" id="functions-join_ints" data-search="join_ints func join_ints(sep: str, xs: &amp;list&lt;int&gt;) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>join_ints</strong></div><span class="decl-line">line 104</span></div><p style="margin:6px 0 8px">Joins a list of integers with sep.</p><pre><code>func join_ints(sep: str, xs: &amp;list&lt;int&gt;) str</code></pre></div><div class="decl searchable" id="functions-format_kv" data-search="format_kv func format_kv(pairs: list&lt;(str, str)&gt;) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>format_kv</strong></div><span class="decl-line">line 111</span></div><p style="margin:6px 0 8px">Formats key/value pairs as &quot;k1=v1, k2=v2&quot;.</p><pre><code>func format_kv(pairs: list&lt;(str, str)&gt;) str</code></pre></div><div class="decl searchable" id="functions-println" data-search="println func println(line: str) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>println</strong></div><span class="decl-line">line 118</span></div><p style="margin:6px 0 8px">Prints text followed by a newline to stdout.</p><pre><code>func println(line: str) err</code></pre></div><div class="decl searchable" id="functions-eprintln" data-search="eprintln func eprintln(line: str) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>eprintln</strong></div><span class="decl-line">line 123</span></div><p style="margin:6px 0 8px">Prints text followed by a newline to stderr.</p><pre><code>func eprintln(line: str) err</code></pre></div><h2 id="laws">Verified Laws (6)</h2><div class="decl searchable" id="laws-center_right_pad_exact" data-search="center_right_pad_exact law center_right_pad_exact {
+    for len: int, width: int: if width &gt; len {
+        center_right_pad(len, width) == width - len - center_left_pad(len, width)
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>center_right_pad_exact</strong></div><span class="decl-line">line 127</span></div><pre><code>law center_right_pad_exact {
+    for len: int, width: int: if width &gt; len {
+        center_right_pad(len, width) == width - len - center_left_pad(len, width)
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-center_pad_samples" data-search="center_pad_samples law center_pad_samples {
+    center_left_pad(3, 9) == 3 &amp;&amp; center_right_pad(3, 9) == 3 &amp;&amp;
+            center_left_pad(3, 10) == 3 &amp;&amp; center_right_pad(3, 10) == 4 &amp;&amp;
+            center_left_pad(10, 5) == 0 &amp;&amp; center_right_pad(10, 5) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>center_pad_samples</strong></div><span class="decl-line">line 141</span></div><pre><code>law center_pad_samples {
+    center_left_pad(3, 9) == 3 &amp;&amp; center_right_pad(3, 9) == 3 &amp;&amp;
+            center_left_pad(3, 10) == 3 &amp;&amp; center_right_pad(3, 10) == 4 &amp;&amp;
+            center_left_pad(10, 5) == 0 &amp;&amp; center_right_pad(10, 5) == 0
+}</code></pre></div><div class="decl searchable" id="laws-center_pad_zero_when_narrow" data-search="center_pad_zero_when_narrow law center_pad_zero_when_narrow {
+    for len: int, width: int: if width &lt;= len {
+        center_left_pad(len, width) == 0 &amp;&amp; center_right_pad(len, width) == 0
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>center_pad_zero_when_narrow</strong></div><span class="decl-line">line 150</span></div><pre><code>law center_pad_zero_when_narrow {
+    for len: int, width: int: if width &lt;= len {
+        center_left_pad(len, width) == 0 &amp;&amp; center_right_pad(len, width) == 0
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-truncate_len_bounds" data-search="truncate_len_bounds law truncate_len_bounds {
+    for len: int, max_len: int: if len &gt;= 0 {
+        if max_len &gt;= 0 {
+            truncate_len(len, max_len) &gt;= 0 &amp;&amp;
+                    truncate_len(len, max_len) &lt;= len &amp;&amp; truncate_len(len, max_len) &lt;= max_len
+        } else { true }
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>truncate_len_bounds</strong></div><span class="decl-line">line 164</span></div><pre><code>law truncate_len_bounds {
+    for len: int, max_len: int: if len &gt;= 0 {
+        if max_len &gt;= 0 {
+            truncate_len(len, max_len) &gt;= 0 &amp;&amp;
+                    truncate_len(len, max_len) &lt;= len &amp;&amp; truncate_len(len, max_len) &lt;= max_len
+        } else { true }
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-truncate_len_idempotent" data-search="truncate_len_idempotent law truncate_len_idempotent {
+    for len: int, max_len: int: truncate_len(truncate_len(len, max_len), max_len) ==
+            truncate_len(len, max_len)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>truncate_len_idempotent</strong></div><span class="decl-line">line 201</span></div><pre><code>law truncate_len_idempotent {
+    for len: int, max_len: int: truncate_len(truncate_len(len, max_len), max_len) ==
+            truncate_len(len, max_len)
+}</code></pre></div><div class="decl searchable" id="laws-center_pad_zero_when_fit" data-search="center_pad_zero_when_fit law center_pad_zero_when_fit {
+    for len: int: center_left_pad(len, len) == 0 &amp;&amp; center_right_pad(len, len) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>center_pad_zero_when_fit</strong></div><span class="decl-line">line 224</span></div><pre><code>law center_pad_zero_when_fit {
+    for len: int: center_left_pad(len, len) == 0 &amp;&amp; center_right_pad(len, len) == 0
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Functions</h4><a href="#functions-center_left_pad">center_left_pad</a><a href="#functions-center_right_pad">center_right_pad</a><a href="#functions-truncate_len">truncate_len</a><a href="#functions-pad">pad</a><a href="#functions-indent">indent</a><a href="#functions-center">center</a><a href="#functions-truncate">truncate</a><a href="#functions-hex">hex</a><a href="#functions-bin">bin</a><a href="#functions-pad_int">pad_int</a><a href="#functions-join_ints">join_ints</a><a href="#functions-format_kv">format_kv</a><a href="#functions-println">println</a><a href="#functions-eprintln">eprintln</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-center_right_pad_exact">center_right_pad_exact</a><a href="#laws-center_pad_samples">center_pad_samples</a><a href="#laws-center_pad_zero_when_narrow">center_pad_zero_when_narrow</a><a href="#laws-truncate_len_bounds">truncate_len_bounds</a><a href="#laws-truncate_len_idempotent">truncate_len_idempotent</a><a href="#laws-center_pad_zero_when_fit">center_pad_zero_when_fit</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

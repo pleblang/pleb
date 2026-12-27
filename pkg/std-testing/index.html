@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/testing — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable active" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/testing</h1><span class="badge badge-law">✓ 4 Lean-replayed laws</span></div><p style="color:var(--muted)">Table-driven test assertions, failure reporting, and microbenchmark timing helpers.</p><p>LLM compact spec: <a href="../../llm/pkg/std-testing.md">/llm/pkg/std-testing.md</a></p><h2 id="types">Types (1)</h2><div class="decl searchable" id="types-T" data-search="T struct T {
+    suite:    str,
+    passed:   int,
+    failures: list&lt;str&gt;,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>T</strong></div><span class="decl-line">line 9</span></div><p style="margin:6px 0 8px">Test context accumulating assertion pass counts and failure diagnostics.</p><pre><code>struct T {
+    suite:    str,
+    passed:   int,
+    failures: list&lt;str&gt;,
+}</code></pre></div><h2 id="functions">Functions (15)</h2><div class="decl searchable" id="functions-total_checks" data-search="total_checks func total_checks(passed: int, failed: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>total_checks</strong></div><span class="decl-line">line 16</span></div><p style="margin:6px 0 8px">Pure helper: total assertions executed (passed + failed).</p><pre><code>func total_checks(passed: int, failed: int) int</code></pre></div><div class="decl searchable" id="functions-suite_passed" data-search="suite_passed func suite_passed(failed: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>suite_passed</strong></div><span class="decl-line">line 21</span></div><p style="margin:6px 0 8px">Pure helper: true when zero assertions failed.</p><pre><code>func suite_passed(failed: int) bool</code></pre></div><div class="decl searchable" id="functions-suite_exit_code" data-search="suite_exit_code func suite_exit_code(failed: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>suite_exit_code</strong></div><span class="decl-line">line 26</span></div><p style="margin:6px 0 8px">Pure helper: exit status for a test suite (0 on pass, 1 on failure).</p><pre><code>func suite_exit_code(failed: int) int</code></pre></div><div class="decl searchable" id="functions-new" data-search="new func new(suite: str) T"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>new</strong></div><span class="decl-line">line 32</span></div><p style="margin:6px 0 8px">Creates a new test context for suite.</p><pre><code>func new(suite: str) T</code></pre></div><div class="decl searchable" id="functions-fail" data-search="fail func fail(t: &amp;mut T, msg: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>fail</strong></div><span class="decl-line">line 37</span></div><p style="margin:6px 0 8px">Records an explicit failure message.</p><pre><code>func fail(t: &amp;mut T, msg: str)</code></pre></div><div class="decl searchable" id="functions-assert_true" data-search="assert_true func assert_true(t: &amp;mut T, label: str, cond: bool)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_true</strong></div><span class="decl-line">line 42</span></div><p style="margin:6px 0 8px">Asserts that cond is true.</p><pre><code>func assert_true(t: &amp;mut T, label: str, cond: bool)</code></pre></div><div class="decl searchable" id="functions-assert_eq_int" data-search="assert_eq_int func assert_eq_int(t: &amp;mut T, label: str, got: int, want: int)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_eq_int</strong></div><span class="decl-line">line 51</span></div><p style="margin:6px 0 8px">Asserts two integers are equal.</p><pre><code>func assert_eq_int(t: &amp;mut T, label: str, got: int, want: int)</code></pre></div><div class="decl searchable" id="functions-assert_eq_str" data-search="assert_eq_str func assert_eq_str(t: &amp;mut T, label: str, got: str, want: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_eq_str</strong></div><span class="decl-line">line 60</span></div><p style="margin:6px 0 8px">Asserts two strings are equal.</p><pre><code>func assert_eq_str(t: &amp;mut T, label: str, got: str, want: str)</code></pre></div><div class="decl searchable" id="functions-assert_eq_bool" data-search="assert_eq_bool func assert_eq_bool(t: &amp;mut T, label: str, got: bool, want: bool)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_eq_bool</strong></div><span class="decl-line">line 69</span></div><p style="margin:6px 0 8px">Asserts two booleans are equal.</p><pre><code>func assert_eq_bool(t: &amp;mut T, label: str, got: bool, want: bool)</code></pre></div><div class="decl searchable" id="functions-assert_eq_bytes" data-search="assert_eq_bytes func assert_eq_bytes(t: &amp;mut T, label: str, got: &amp;list&lt;byte&gt;, want: &amp;list&lt;byte&gt;)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_eq_bytes</strong></div><span class="decl-line">line 78</span></div><p style="margin:6px 0 8px">Asserts two byte lists are identical.</p><pre><code>func assert_eq_bytes(t: &amp;mut T, label: str, got: &amp;list&lt;byte&gt;, want: &amp;list&lt;byte&gt;)</code></pre></div><div class="decl searchable" id="functions-assert_noerr" data-search="assert_noerr func assert_noerr(t: &amp;mut T, label: str, problem: err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_noerr</strong></div><span class="decl-line">line 88</span></div><p style="margin:6px 0 8px">Asserts that problem == noerr.</p><pre><code>func assert_noerr(t: &amp;mut T, label: str, problem: err)</code></pre></div><div class="decl searchable" id="functions-assert_err" data-search="assert_err func assert_err(t: &amp;mut T, label: str, problem: err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>assert_err</strong></div><span class="decl-line">line 97</span></div><p style="margin:6px 0 8px">Asserts that problem != noerr.</p><pre><code>func assert_err(t: &amp;mut T, label: str, problem: err)</code></pre></div><div class="decl searchable" id="functions-ok" data-search="ok func ok(t: &amp;T) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>ok</strong></div><span class="decl-line">line 106</span></div><p style="margin:6px 0 8px">Returns true when no failures were recorded.</p><pre><code>func ok(t: &amp;T) bool</code></pre></div><div class="decl searchable" id="functions-finish" data-search="finish func finish(t: &amp;T) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>finish</strong></div><span class="decl-line">line 111</span></div><p style="margin:6px 0 8px">Prints a summary and returns noerr on pass, or an error listing all failures.</p><pre><code>func finish(t: &amp;T) err</code></pre></div><div class="decl searchable" id="functions-bench_once" data-search="bench_once func bench_once(f: func()) (int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>bench_once</strong></div><span class="decl-line">line 124</span></div><p style="margin:6px 0 8px">Measures elapsed monotonic nanoseconds for one invocation of f().</p><pre><code>func bench_once(f: func()) (int, err)</code></pre></div><h2 id="laws">Verified Laws (4)</h2><div class="decl searchable" id="laws-total_checks_comm" data-search="total_checks_comm law total_checks_comm {
+    for p: int, f: int: total_checks(p, f) == total_checks(f, p)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>total_checks_comm</strong></div><span class="decl-line">line 133</span></div><pre><code>law total_checks_comm {
+    for p: int, f: int: total_checks(p, f) == total_checks(f, p)
+}</code></pre></div><div class="decl searchable" id="laws-suite_exit_code_matches_pass" data-search="suite_exit_code_matches_pass law suite_exit_code_matches_pass {
+    for f: int: if suite_passed(f) { suite_exit_code(f) == 0 } else { suite_exit_code(f) == 1 }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>suite_exit_code_matches_pass</strong></div><span class="decl-line">line 140</span></div><pre><code>law suite_exit_code_matches_pass {
+    for f: int: if suite_passed(f) { suite_exit_code(f) == 0 } else { suite_exit_code(f) == 1 }
+}</code></pre></div><div class="decl searchable" id="laws-suite_exit_code_binary" data-search="suite_exit_code_binary law suite_exit_code_binary {
+    for f: int: suite_exit_code(f) == 0 || suite_exit_code(f) == 1
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>suite_exit_code_binary</strong></div><span class="decl-line">line 152</span></div><pre><code>law suite_exit_code_binary {
+    for f: int: suite_exit_code(f) == 0 || suite_exit_code(f) == 1
+}</code></pre></div><div class="decl searchable" id="laws-zero_failures_passes" data-search="zero_failures_passes law zero_failures_passes {
+    suite_passed(0) &amp;&amp; !suite_passed(1) &amp;&amp; total_checks(10, 0) == 10
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>zero_failures_passes</strong></div><span class="decl-line">line 164</span></div><pre><code>law zero_failures_passes {
+    suite_passed(0) &amp;&amp; !suite_passed(1) &amp;&amp; total_checks(10, 0) == 10
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-T">T</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-total_checks">total_checks</a><a href="#functions-suite_passed">suite_passed</a><a href="#functions-suite_exit_code">suite_exit_code</a><a href="#functions-new">new</a><a href="#functions-fail">fail</a><a href="#functions-assert_true">assert_true</a><a href="#functions-assert_eq_int">assert_eq_int</a><a href="#functions-assert_eq_str">assert_eq_str</a><a href="#functions-assert_eq_bool">assert_eq_bool</a><a href="#functions-assert_eq_bytes">assert_eq_bytes</a><a href="#functions-assert_noerr">assert_noerr</a><a href="#functions-assert_err">assert_err</a><a href="#functions-ok">ok</a><a href="#functions-finish">finish</a><a href="#functions-bench_once">bench_once</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-total_checks_comm">total_checks_comm</a><a href="#laws-suite_exit_code_matches_pass">suite_exit_code_matches_pass</a><a href="#laws-suite_exit_code_binary">suite_exit_code_binary</a><a href="#laws-zero_failures_passes">zero_failures_passes</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

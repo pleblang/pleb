@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/bytes — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable active" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/bytes</h1><span class="badge badge-law">✓ 8 Lean-replayed laws</span></div><p style="color:var(--muted)">Byte-buffer builder and byte-slice utilities.</p><p>LLM compact spec: <a href="../../llm/pkg/std-bytes.md">/llm/pkg/std-bytes.md</a></p><h2 id="types">Types (1)</h2><div class="decl searchable" id="types-Buffer" data-search="Buffer struct Buffer {
+    data: list&lt;byte&gt;,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Buffer</strong></div><span class="decl-line">line 8</span></div><p style="margin:6px 0 8px">Mutable byte buffer supporting amortized O(1) appends.</p><pre><code>struct Buffer {
+    data: list&lt;byte&gt;,
+}</code></pre></div><h2 id="functions">Functions (26)</h2><div class="decl searchable" id="functions-clamp_index" data-search="clamp_index func clamp_index(idx: int, length: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>clamp_index</strong></div><span class="decl-line">line 13</span></div><p style="margin:6px 0 8px">Pure helper: clamps an index into [0, length] when length &gt;= 0.</p><pre><code>func clamp_index(idx: int, length: int) int</code></pre></div><div class="decl searchable" id="functions-clamp_range" data-search="clamp_range func clamp_range(start: int, end: int, length: int) (int, int)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>clamp_range</strong></div><span class="decl-line">line 21</span></div><p style="margin:6px 0 8px">Pure helper: computes clamped slice range (start, end) with 0 &lt;= start &lt;= end &lt;= length.</p><pre><code>func clamp_range(start: int, end: int, length: int) (int, int)</code></pre></div><div class="decl searchable" id="functions-slice_len" data-search="slice_len func slice_len(start: int, end: int, length: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>slice_len</strong></div><span class="decl-line">line 29</span></div><p style="margin:6px 0 8px">Pure helper: clamped slice length.</p><pre><code>func slice_len(start: int, end: int, length: int) int</code></pre></div><div class="decl searchable" id="functions-repeat_total" data-search="repeat_total func repeat_total(unit_len: int, count: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>repeat_total</strong></div><span class="decl-line">line 35</span></div><p style="margin:6px 0 8px">Pure helper: repeat count clamped to &gt;= 0.</p><pre><code>func repeat_total(unit_len: int, count: int) int</code></pre></div><div class="decl searchable" id="functions-new" data-search="new func new() Buffer"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>new</strong></div><span class="decl-line">line 41</span></div><p style="margin:6px 0 8px">Creates an empty byte buffer.</p><pre><code>func new() Buffer</code></pre></div><div class="decl searchable" id="functions-from_bytes" data-search="from_bytes func from_bytes(data: list&lt;byte&gt;) Buffer"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>from_bytes</strong></div><span class="decl-line">line 46</span></div><p style="margin:6px 0 8px">Creates a buffer initialized with bytes.</p><pre><code>func from_bytes(data: list&lt;byte&gt;) Buffer</code></pre></div><div class="decl searchable" id="functions-from_str" data-search="from_str func from_str(text: str) Buffer"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>from_str</strong></div><span class="decl-line">line 51</span></div><p style="margin:6px 0 8px">Creates a buffer initialized with the UTF-8 bytes of text.</p><pre><code>func from_str(text: str) Buffer</code></pre></div><div class="decl searchable" id="functions-len" data-search="len func len(buf: &amp;Buffer) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>len</strong></div><span class="decl-line">line 56</span></div><p style="margin:6px 0 8px">Returns the number of bytes in the buffer.</p><pre><code>func len(buf: &amp;Buffer) int</code></pre></div><div class="decl searchable" id="functions-write_byte" data-search="write_byte func write_byte(buf: &amp;mut Buffer, value: byte)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>write_byte</strong></div><span class="decl-line">line 61</span></div><p style="margin:6px 0 8px">Appends a single byte to the buffer.</p><pre><code>func write_byte(buf: &amp;mut Buffer, value: byte)</code></pre></div><div class="decl searchable" id="functions-write_bytes" data-search="write_bytes func write_bytes(buf: &amp;mut Buffer, chunk: &amp;list&lt;byte&gt;)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>write_bytes</strong></div><span class="decl-line">line 66</span></div><p style="margin:6px 0 8px">Appends all bytes from chunk to the buffer.</p><pre><code>func write_bytes(buf: &amp;mut Buffer, chunk: &amp;list&lt;byte&gt;)</code></pre></div><div class="decl searchable" id="functions-write_str" data-search="write_str func write_str(buf: &amp;mut Buffer, text: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>write_str</strong></div><span class="decl-line">line 73</span></div><p style="margin:6px 0 8px">Appends the UTF-8 bytes of text to the buffer.</p><pre><code>func write_str(buf: &amp;mut Buffer, text: str)</code></pre></div><div class="decl searchable" id="functions-reset" data-search="reset func reset(buf: &amp;mut Buffer)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>reset</strong></div><span class="decl-line">line 80</span></div><p style="margin:6px 0 8px">Clears the buffer contents.</p><pre><code>func reset(buf: &amp;mut Buffer)</code></pre></div><div class="decl searchable" id="functions-into_bytes" data-search="into_bytes func into_bytes(buf: Buffer) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>into_bytes</strong></div><span class="decl-line">line 85</span></div><p style="margin:6px 0 8px">Consumes the buffer and returns its byte list.</p><pre><code>func into_bytes(buf: Buffer) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-to_str" data-search="to_str func to_str(data: list&lt;byte&gt;) (str, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>to_str</strong></div><span class="decl-line">line 90</span></div><p style="margin:6px 0 8px">Decodes a byte list into a UTF-8 string in O(n), returning an error on invalid UTF-8.</p><pre><code>func to_str(data: list&lt;byte&gt;) (str, err)</code></pre></div><div class="decl searchable" id="functions-equal" data-search="equal func equal(a: &amp;list&lt;byte&gt;, b: &amp;list&lt;byte&gt;) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>equal</strong></div><span class="decl-line">line 95</span></div><p style="margin:6px 0 8px">Returns true when a and b have the same length and identical bytes.</p><pre><code>func equal(a: &amp;list&lt;byte&gt;, b: &amp;list&lt;byte&gt;) bool</code></pre></div><div class="decl searchable" id="functions-compare" data-search="compare func compare(a: &amp;list&lt;byte&gt;, b: &amp;list&lt;byte&gt;) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>compare</strong></div><span class="decl-line">line 104</span></div><p style="margin:6px 0 8px">Lexicographically compares a and b, returning -1, 0, or 1.</p><pre><code>func compare(a: &amp;list&lt;byte&gt;, b: &amp;list&lt;byte&gt;) int</code></pre></div><div class="decl searchable" id="functions-has_prefix" data-search="has_prefix func has_prefix(data: &amp;list&lt;byte&gt;, prefix: &amp;list&lt;byte&gt;) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>has_prefix</strong></div><span class="decl-line">line 120</span></div><p style="margin:6px 0 8px">Returns true when data begins with prefix.</p><pre><code>func has_prefix(data: &amp;list&lt;byte&gt;, prefix: &amp;list&lt;byte&gt;) bool</code></pre></div><div class="decl searchable" id="functions-has_suffix" data-search="has_suffix func has_suffix(data: &amp;list&lt;byte&gt;, suffix: &amp;list&lt;byte&gt;) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>has_suffix</strong></div><span class="decl-line">line 129</span></div><p style="margin:6px 0 8px">Returns true when data ends with suffix.</p><pre><code>func has_suffix(data: &amp;list&lt;byte&gt;, suffix: &amp;list&lt;byte&gt;) bool</code></pre></div><div class="decl searchable" id="functions-index_of" data-search="index_of func index_of(haystack: &amp;list&lt;byte&gt;, needle: &amp;list&lt;byte&gt;) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>index_of</strong></div><span class="decl-line">line 139</span></div><p style="margin:6px 0 8px">Returns the first index of needle in haystack, or -1 if absent.</p><pre><code>func index_of(haystack: &amp;list&lt;byte&gt;, needle: &amp;list&lt;byte&gt;) int</code></pre></div><div class="decl searchable" id="functions-contains" data-search="contains func contains(haystack: &amp;list&lt;byte&gt;, needle: &amp;list&lt;byte&gt;) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>contains</strong></div><span class="decl-line">line 159</span></div><p style="margin:6px 0 8px">Returns true when needle occurs anywhere inside haystack.</p><pre><code>func contains(haystack: &amp;list&lt;byte&gt;, needle: &amp;list&lt;byte&gt;) bool</code></pre></div><div class="decl searchable" id="functions-slice" data-search="slice func slice(data: &amp;list&lt;byte&gt;, start: int, end: int) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>slice</strong></div><span class="decl-line">line 164</span></div><p style="margin:6px 0 8px">Returns the subslice data[start..end] clamped to valid bounds.</p><pre><code>func slice(data: &amp;list&lt;byte&gt;, start: int, end: int) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-concat" data-search="concat func concat(a: list&lt;byte&gt;, b: list&lt;byte&gt;) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>concat</strong></div><span class="decl-line">line 174</span></div><p style="margin:6px 0 8px">Concatenates two byte lists.</p><pre><code>func concat(a: list&lt;byte&gt;, b: list&lt;byte&gt;) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-repeat" data-search="repeat func repeat(data: &amp;list&lt;byte&gt;, count: int) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>repeat</strong></div><span class="decl-line">line 181</span></div><p style="margin:6px 0 8px">Repeats data count times (empty if count &lt;= 0).</p><pre><code>func repeat(data: &amp;list&lt;byte&gt;, count: int) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-join" data-search="join func join(sep: &amp;list&lt;byte&gt;, parts: &amp;list&lt;list&lt;byte&gt;&gt;) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>join</strong></div><span class="decl-line">line 193</span></div><p style="margin:6px 0 8px">Joins parts with sep between consecutive entries.</p><pre><code>func join(sep: &amp;list&lt;byte&gt;, parts: &amp;list&lt;list&lt;byte&gt;&gt;) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-split" data-search="split func split(data: &amp;list&lt;byte&gt;, sep: &amp;list&lt;byte&gt;) list&lt;list&lt;byte&gt;&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>split</strong></div><span class="decl-line">line 206</span></div><p style="margin:6px 0 8px">Splits data on every occurrence of sep.</p><pre><code>func split(data: &amp;list&lt;byte&gt;, sep: &amp;list&lt;byte&gt;) list&lt;list&lt;byte&gt;&gt;</code></pre></div><div class="decl searchable" id="functions-trim_space" data-search="trim_space func trim_space(data: &amp;list&lt;byte&gt;) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>trim_space</strong></div><span class="decl-line">line 246</span></div><p style="margin:6px 0 8px">Trims leading and trailing ASCII whitespace bytes.</p><pre><code>func trim_space(data: &amp;list&lt;byte&gt;) list&lt;byte&gt;</code></pre></div><h2 id="laws">Verified Laws (8)</h2><div class="decl searchable" id="laws-clamp_index_nonneg" data-search="clamp_index_nonneg law clamp_index_nonneg {
+    for idx: int, length: int: clamp_index(idx, length) &gt;= 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>clamp_index_nonneg</strong></div><span class="decl-line">line 261</span></div><pre><code>law clamp_index_nonneg {
+    for idx: int, length: int: clamp_index(idx, length) &gt;= 0
+}</code></pre></div><div class="decl searchable" id="laws-clamp_index_le_length" data-search="clamp_index_le_length law clamp_index_le_length {
+    for idx: int, length: int: if length &gt;= 0 { clamp_index(idx, length) &lt;= length } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>clamp_index_le_length</strong></div><span class="decl-line">line 283</span></div><pre><code>law clamp_index_le_length {
+    for idx: int, length: int: if length &gt;= 0 { clamp_index(idx, length) &lt;= length } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-clamp_index_idempotent" data-search="clamp_index_idempotent law clamp_index_idempotent {
+    for idx: int, length: int: clamp_index(clamp_index(idx, length), length) == clamp_index(idx,
+            length)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>clamp_index_idempotent</strong></div><span class="decl-line">line 310</span></div><pre><code>law clamp_index_idempotent {
+    for idx: int, length: int: clamp_index(clamp_index(idx, length), length) == clamp_index(idx,
+            length)
+}</code></pre></div><div class="decl searchable" id="laws-clamp_index_preserves_valid" data-search="clamp_index_preserves_valid law clamp_index_preserves_valid {
+    for idx: int, length: int: if length &gt; 0 {
+        if idx &gt;= 0 {
+            if idx &lt;= length {
+                clamp_index(idx,
+                        length) == idx
+            } else { true }
+        } else { true }
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>clamp_index_preserves_valid</strong></div><span class="decl-line">line 333</span></div><pre><code>law clamp_index_preserves_valid {
+    for idx: int, length: int: if length &gt; 0 {
+        if idx &gt;= 0 {
+            if idx &lt;= length {
+                clamp_index(idx,
+                        length) == idx
+            } else { true }
+        } else { true }
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-slice_len_exact_in_bounds" data-search="slice_len_exact_in_bounds law slice_len_exact_in_bounds {
+    for start: int, end: int, length: int: if length &gt; 0 {
+        if start &gt;= 0 {
+            if start &lt;= length {
+                if end &gt;= 0 {
+                    if end &lt;= length {
+                        if end &gt;= start { slice_len(start, end, length) == end - start } else {
+                            slice_len(start,
+                                    end, length) == 0
+                        }
+                    } else { true }
+                } else { true }
+            } else { true }
+        } else { true }
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>slice_len_exact_in_bounds</strong></div><span class="decl-line">line 362</span></div><pre><code>law slice_len_exact_in_bounds {
+    for start: int, end: int, length: int: if length &gt; 0 {
+        if start &gt;= 0 {
+            if start &lt;= length {
+                if end &gt;= 0 {
+                    if end &lt;= length {
+                        if end &gt;= start { slice_len(start, end, length) == end - start } else {
+                            slice_len(start,
+                                    end, length) == 0
+                        }
+                    } else { true }
+                } else { true }
+            } else { true }
+        } else { true }
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-slice_len_full" data-search="slice_len_full law slice_len_full {
+    for length: int: if length &gt; 0 { slice_len(0, length, length) == length } else {
+        slice_len(0,
+                length, length) == 0
+    }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>slice_len_full</strong></div><span class="decl-line">line 412</span></div><pre><code>law slice_len_full {
+    for length: int: if length &gt; 0 { slice_len(0, length, length) == length } else {
+        slice_len(0,
+                length, length) == 0
+    }
+}</code></pre></div><div class="decl searchable" id="laws-slice_len_empty_when_inverted" data-search="slice_len_empty_when_inverted law slice_len_empty_when_inverted {
+    for pos: int, length: int: slice_len(pos, pos, length) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>slice_len_empty_when_inverted</strong></div><span class="decl-line">line 427</span></div><pre><code>law slice_len_empty_when_inverted {
+    for pos: int, length: int: slice_len(pos, pos, length) == 0
+}</code></pre></div><div class="decl searchable" id="laws-repeat_total_zero_on_nonpos" data-search="repeat_total_zero_on_nonpos law repeat_total_zero_on_nonpos {
+    for unit_len: int: repeat_total(unit_len, 0) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>repeat_total_zero_on_nonpos</strong></div><span class="decl-line">line 449</span></div><pre><code>law repeat_total_zero_on_nonpos {
+    for unit_len: int: repeat_total(unit_len, 0) == 0
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-Buffer">Buffer</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-clamp_index">clamp_index</a><a href="#functions-clamp_range">clamp_range</a><a href="#functions-slice_len">slice_len</a><a href="#functions-repeat_total">repeat_total</a><a href="#functions-new">new</a><a href="#functions-from_bytes">from_bytes</a><a href="#functions-from_str">from_str</a><a href="#functions-len">len</a><a href="#functions-write_byte">write_byte</a><a href="#functions-write_bytes">write_bytes</a><a href="#functions-write_str">write_str</a><a href="#functions-reset">reset</a><a href="#functions-into_bytes">into_bytes</a><a href="#functions-to_str">to_str</a><a href="#functions-equal">equal</a><a href="#functions-compare">compare</a><a href="#functions-has_prefix">has_prefix</a><a href="#functions-has_suffix">has_suffix</a><a href="#functions-index_of">index_of</a><a href="#functions-contains">contains</a><a href="#functions-slice">slice</a><a href="#functions-concat">concat</a><a href="#functions-repeat">repeat</a><a href="#functions-join">join</a><a href="#functions-split">split</a><a href="#functions-trim_space">trim_space</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-clamp_index_nonneg">clamp_index_nonneg</a><a href="#laws-clamp_index_le_length">clamp_index_le_length</a><a href="#laws-clamp_index_idempotent">clamp_index_idempotent</a><a href="#laws-clamp_index_preserves_valid">clamp_index_preserves_valid</a><a href="#laws-slice_len_exact_in_bounds">slice_len_exact_in_bounds</a><a href="#laws-slice_len_full">slice_len_full</a><a href="#laws-slice_len_empty_when_inverted">slice_len_empty_when_inverted</a><a href="#laws-repeat_total_zero_on_nonpos">repeat_total_zero_on_nonpos</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

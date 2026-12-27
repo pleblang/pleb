@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/compress/zlib — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable active" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/compress/zlib</h1><span class="badge badge-law">✓ 19 Lean-replayed laws</span></div><p style="color:var(--muted)">RFC 1950 (zlib) and RFC 1951 (DEFLATE) compression and decompression.
+Pure Pleb implementation backed by std/math/bits hardware primitives and
+Lean-replayed algebraic/bounds laws on live verification helpers.</p><p>LLM compact spec: <a href="../../llm/pkg/std-compress-zlib.md">/llm/pkg/std-compress-zlib.md</a></p><h2 id="constants">Constants (1)</h2><div class="decl searchable" id="constants-mod_adler" data-search="mod_adler const mod_adler = 65521"><div class="decl-head"><div><span class="badge badge-kind">const</span><strong>mod_adler</strong></div><span class="decl-line">line 7</span></div><pre><code>const mod_adler = 65521</code></pre></div><h2 id="functions">Functions (28)</h2><div class="decl searchable" id="functions-adler_mod" data-search="adler_mod func adler_mod(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>adler_mod</strong></div><span class="decl-line">line 12</span></div><pre><code>func adler_mod(x: int) int</code></pre></div><div class="decl searchable" id="functions-adler_step_s1" data-search="adler_step_s1 func adler_step_s1(s1: int, b: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>adler_step_s1</strong></div><span class="decl-line">line 17</span></div><pre><code>func adler_step_s1(s1: int, b: int) int</code></pre></div><div class="decl searchable" id="functions-adler_step_s2" data-search="adler_step_s2 func adler_step_s2(s2: int, next_s1: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>adler_step_s2</strong></div><span class="decl-line">line 21</span></div><pre><code>func adler_step_s2(s2: int, next_s1: int) int</code></pre></div><div class="decl searchable" id="functions-adler_combine" data-search="adler_combine func adler_combine(s1: int, s2: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>adler_combine</strong></div><span class="decl-line">line 25</span></div><pre><code>func adler_combine(s1: int, s2: int) int</code></pre></div><div class="decl searchable" id="functions-zlib_header_ok" data-search="zlib_header_ok func zlib_header_ok(cmf: int, flg: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>zlib_header_ok</strong></div><span class="decl-line">line 29</span></div><pre><code>func zlib_header_ok(cmf: int, flg: int) bool</code></pre></div><div class="decl searchable" id="functions-stored_nlen_ok" data-search="stored_nlen_ok func stored_nlen_ok(len_val: int, nlen_val: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>stored_nlen_ok</strong></div><span class="decl-line">line 34</span></div><pre><code>func stored_nlen_ok(len_val: int, nlen_val: int) bool</code></pre></div><div class="decl searchable" id="functions-lz77_backref_ok" data-search="lz77_backref_ok func lz77_backref_ok(out_len: int, dist: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>lz77_backref_ok</strong></div><span class="decl-line">line 38</span></div><pre><code>func lz77_backref_ok(out_len: int, dist: int) bool</code></pre></div><div class="decl searchable" id="functions-lz77_src_index" data-search="lz77_src_index func lz77_src_index(out_len: int, dist: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>lz77_src_index</strong></div><span class="decl-line">line 42</span></div><pre><code>func lz77_src_index(out_len: int, dist: int) int</code></pre></div><div class="decl searchable" id="functions-kraft_next" data-search="kraft_next func kraft_next(left: int, count: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>kraft_next</strong></div><span class="decl-line">line 46</span></div><pre><code>func kraft_next(left: int, count: int) int</code></pre></div><div class="decl searchable" id="functions-adler32" data-search="adler32 func adler32(data: list&lt;byte&gt;) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>adler32</strong></div><span class="decl-line">line 53</span></div><pre><code>func adler32(data: list&lt;byte&gt;) int</code></pre></div><div class="decl searchable" id="functions-reverse_bits" data-search="reverse_bits func reverse_bits(code: int, nbits: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>reverse_bits</strong></div><span class="decl-line">line 76</span></div><pre><code>func reverse_bits(code: int, nbits: int) int</code></pre></div><div class="decl searchable" id="functions-build_huffman" data-search="build_huffman func build_huffman( lengths:  &amp;list&lt;int&gt;, num_syms: int ) (list&lt;int&gt;, list&lt;int&gt;, list&lt;int&gt;, list&lt;int&gt;, list&lt;int&gt;, bool)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>build_huffman</strong></div><span class="decl-line">line 87</span></div><p style="margin:6px 0 8px">Build (prim[512], first_code[16], bl_count[16], first_sym[16], syms, ok)</p><pre><code>func build_huffman( lengths:  &amp;list&lt;int&gt;, num_syms: int ) (list&lt;int&gt;, list&lt;int&gt;, list&lt;int&gt;, list&lt;int&gt;, list&lt;int&gt;, bool)</code></pre></div><div class="decl searchable" id="functions-fixed_lit_lengths" data-search="fixed_lit_lengths func fixed_lit_lengths() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>fixed_lit_lengths</strong></div><span class="decl-line">line 147</span></div><pre><code>func fixed_lit_lengths() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-fixed_dist_lengths" data-search="fixed_dist_lengths func fixed_dist_lengths() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>fixed_dist_lengths</strong></div><span class="decl-line">line 156</span></div><pre><code>func fixed_dist_lengths() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-length_bases" data-search="length_bases func length_bases() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>length_bases</strong></div><span class="decl-line">line 162</span></div><pre><code>func length_bases() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-length_extras" data-search="length_extras func length_extras() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>length_extras</strong></div><span class="decl-line">line 167</span></div><pre><code>func length_extras() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-dist_bases" data-search="dist_bases func dist_bases() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>dist_bases</strong></div><span class="decl-line">line 171</span></div><pre><code>func dist_bases() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-dist_extras" data-search="dist_extras func dist_extras() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>dist_extras</strong></div><span class="decl-line">line 176</span></div><pre><code>func dist_extras() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-cl_order" data-search="cl_order func cl_order() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>cl_order</strong></div><span class="decl-line">line 181</span></div><pre><code>func cl_order() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-decode_sym" data-search="decode_sym func decode_sym( src:        &amp;list&lt;byte&gt;, src_len:    int, st:         &amp;mut list&lt;int&gt;, prim:       &amp;list&lt;int&gt;, first_code: &amp;list&lt;int&gt;, bl_count:   &amp;list&lt;int&gt;, first_sym:  &amp;list&lt;int&gt;, syms:       &amp;list&lt;int&gt; ) (int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>decode_sym</strong></div><span class="decl-line">line 185</span></div><pre><code>func decode_sym( src:        &amp;list&lt;byte&gt;, src_len:    int, st:         &amp;mut list&lt;int&gt;, prim:       &amp;list&lt;int&gt;, first_code: &amp;list&lt;int&gt;, bl_count:   &amp;list&lt;int&gt;, first_sym:  &amp;list&lt;int&gt;, syms:       &amp;list&lt;int&gt; ) (int, err)</code></pre></div><div class="decl searchable" id="functions-read_bits" data-search="read_bits func read_bits(src: &amp;list&lt;byte&gt;, src_len: int, st: &amp;mut list&lt;int&gt;, nbits: int) (int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>read_bits</strong></div><span class="decl-line">line 235</span></div><pre><code>func read_bits(src: &amp;list&lt;byte&gt;, src_len: int, st: &amp;mut list&lt;int&gt;, nbits: int) (int, err)</code></pre></div><div class="decl searchable" id="functions-decompress" data-search="decompress func decompress(src: list&lt;byte&gt;) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>decompress</strong></div><span class="decl-line">line 257</span></div><pre><code>func decompress(src: list&lt;byte&gt;) (list&lt;byte&gt;, err)</code></pre></div><div class="decl searchable" id="functions-put_bits" data-search="put_bits func put_bits(out: &amp;mut list&lt;byte&gt;, bw: &amp;mut list&lt;int&gt;, value: int, nbits: int)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>put_bits</strong></div><span class="decl-line">line 565</span></div><pre><code>func put_bits(out: &amp;mut list&lt;byte&gt;, bw: &amp;mut list&lt;int&gt;, value: int, nbits: int)</code></pre></div><div class="decl searchable" id="functions-flush_bits" data-search="flush_bits func flush_bits(out: &amp;mut list&lt;byte&gt;, bw: &amp;mut list&lt;int&gt;)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>flush_bits</strong></div><span class="decl-line">line 577</span></div><pre><code>func flush_bits(out: &amp;mut list&lt;byte&gt;, bw: &amp;mut list&lt;int&gt;)</code></pre></div><div class="decl searchable" id="functions-put_fixed_lit" data-search="put_fixed_lit func put_fixed_lit(out: &amp;mut list&lt;byte&gt;, bw: &amp;mut list&lt;int&gt;, sym: int)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>put_fixed_lit</strong></div><span class="decl-line">line 585</span></div><pre><code>func put_fixed_lit(out: &amp;mut list&lt;byte&gt;, bw: &amp;mut list&lt;int&gt;, sym: int)</code></pre></div><div class="decl searchable" id="functions-emit_len_dist" data-search="emit_len_dist func emit_len_dist( out:      &amp;mut list&lt;byte&gt;, bw:       &amp;mut list&lt;int&gt;, l_bases:  &amp;list&lt;int&gt;, l_extras: &amp;list&lt;int&gt;, d_bases:  &amp;list&lt;int&gt;, d_extras: &amp;list&lt;int&gt;, mlen:     int, dist:     int )"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>emit_len_dist</strong></div><span class="decl-line">line 597</span></div><pre><code>func emit_len_dist( out:      &amp;mut list&lt;byte&gt;, bw:       &amp;mut list&lt;int&gt;, l_bases:  &amp;list&lt;int&gt;, l_extras: &amp;list&lt;int&gt;, d_bases:  &amp;list&lt;int&gt;, d_extras: &amp;list&lt;int&gt;, mlen:     int, dist:     int )</code></pre></div><div class="decl searchable" id="functions-compress" data-search="compress func compress(src: list&lt;byte&gt;) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>compress</strong></div><span class="decl-line">line 635</span></div><pre><code>func compress(src: list&lt;byte&gt;) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-compress_level" data-search="compress_level func compress_level(src: list&lt;byte&gt;, level: int) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>compress_level</strong></div><span class="decl-line">line 641</span></div><pre><code>func compress_level(src: list&lt;byte&gt;, level: int) (list&lt;byte&gt;, err)</code></pre></div><h2 id="laws">Verified Laws (19)</h2><div class="decl searchable" id="laws-adler_empty_identity" data-search="adler_empty_identity law adler_empty_identity {
+    adler_combine(1, 0) == 1
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>adler_empty_identity</strong></div><span class="decl-line">line 732</span></div><pre><code>law adler_empty_identity {
+    adler_combine(1, 0) == 1
+}</code></pre></div><div class="decl searchable" id="laws-adler_combine_high_word" data-search="adler_combine_high_word law adler_combine_high_word {
+    adler_combine(1, 1) == 65537
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>adler_combine_high_word</strong></div><span class="decl-line">line 739</span></div><pre><code>law adler_combine_high_word {
+    adler_combine(1, 1) == 65537
+}</code></pre></div><div class="decl searchable" id="laws-adler_step_zero_byte" data-search="adler_step_zero_byte law adler_step_zero_byte {
+    for s1: int: if s1 &gt;= 0 { if s1 &lt; 65521 { adler_step_s1(s1, 0) == s1 } else { true } } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>adler_step_zero_byte</strong></div><span class="decl-line">line 746</span></div><pre><code>law adler_step_zero_byte {
+    for s1: int: if s1 &gt;= 0 { if s1 &lt; 65521 { adler_step_s1(s1, 0) == s1 } else { true } } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-adler_step_small_sum_exact" data-search="adler_step_small_sum_exact law adler_step_small_sum_exact {
+    for s1: int, b: int: if s1 + b &gt;= 0 { if s1 + b &lt; 65521 { adler_step_s1(s1, b) == s1 + b } else { true } } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>adler_step_small_sum_exact</strong></div><span class="decl-line">line 763</span></div><pre><code>law adler_step_small_sum_exact {
+    for s1: int, b: int: if s1 + b &gt;= 0 { if s1 + b &lt; 65521 { adler_step_s1(s1, b) == s1 + b } else { true } } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-adler_step_small_bounds" data-search="adler_step_small_bounds law adler_step_small_bounds {
+    for s1: int, b: int: if s1 + b &gt;= 0 { if s1 + b &lt; 65521 { adler_step_s1(s1, b) &gt;= 0 &amp;&amp; adler_step_s1(s1, b) &lt; 65521 } else { true } } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>adler_step_small_bounds</strong></div><span class="decl-line">line 780</span></div><pre><code>law adler_step_small_bounds {
+    for s1: int, b: int: if s1 + b &gt;= 0 { if s1 + b &lt; 65521 { adler_step_s1(s1, b) &gt;= 0 &amp;&amp; adler_step_s1(s1, b) &lt; 65521 } else { true } } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-zlib_header_presets_valid" data-search="zlib_header_presets_valid law zlib_header_presets_valid {
+    zlib_header_ok(120, 1) &amp;&amp; zlib_header_ok(120, 156) &amp;&amp; zlib_header_ok(120, 218)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>zlib_header_presets_valid</strong></div><span class="decl-line">line 797</span></div><pre><code>law zlib_header_presets_valid {
+    zlib_header_ok(120, 1) &amp;&amp; zlib_header_ok(120, 156) &amp;&amp; zlib_header_ok(120, 218)
+}</code></pre></div><div class="decl searchable" id="laws-zlib_header_rejects_bad_cm" data-search="zlib_header_rejects_bad_cm law zlib_header_rejects_bad_cm {
+    for flg: int: !zlib_header_ok(121, flg)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>zlib_header_rejects_bad_cm</strong></div><span class="decl-line">line 804</span></div><pre><code>law zlib_header_rejects_bad_cm {
+    for flg: int: !zlib_header_ok(121, flg)
+}</code></pre></div><div class="decl searchable" id="laws-zlib_header_rejects_fdict" data-search="zlib_header_rejects_fdict law zlib_header_rejects_fdict {
+    !zlib_header_ok(120, 32)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>zlib_header_rejects_fdict</strong></div><span class="decl-line">line 811</span></div><pre><code>law zlib_header_rejects_fdict {
+    !zlib_header_ok(120, 32)
+}</code></pre></div><div class="decl searchable" id="laws-stored_nlen_complement" data-search="stored_nlen_complement law stored_nlen_complement {
+    for n: int: if n &gt;= 0 { if n &lt;= 65535 { stored_nlen_ok(n, 65535 - n) } else { true } } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>stored_nlen_complement</strong></div><span class="decl-line">line 818</span></div><pre><code>law stored_nlen_complement {
+    for n: int: if n &gt;= 0 { if n &lt;= 65535 { stored_nlen_ok(n, 65535 - n) } else { true } } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-stored_nlen_rejects_negative" data-search="stored_nlen_rejects_negative law stored_nlen_rejects_negative {
+    for n: int, nlen: int: if n &lt; 0 { !stored_nlen_ok(n, nlen) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>stored_nlen_rejects_negative</strong></div><span class="decl-line">line 835</span></div><pre><code>law stored_nlen_rejects_negative {
+    for n: int, nlen: int: if n &lt; 0 { !stored_nlen_ok(n, nlen) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-stored_nlen_rejects_oversize" data-search="stored_nlen_rejects_oversize law stored_nlen_rejects_oversize {
+    for n: int, nlen: int: if n &gt; 65535 { !stored_nlen_ok(n, nlen) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>stored_nlen_rejects_oversize</strong></div><span class="decl-line">line 847</span></div><pre><code>law stored_nlen_rejects_oversize {
+    for n: int, nlen: int: if n &gt; 65535 { !stored_nlen_ok(n, nlen) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-stored_nlen_bounds_endpoints" data-search="stored_nlen_bounds_endpoints law stored_nlen_bounds_endpoints {
+    stored_nlen_ok(0, 65535) &amp;&amp; stored_nlen_ok(65535, 0) &amp;&amp; !stored_nlen_ok(65536, 0) &amp;&amp;
+            !stored_nlen_ok(0, 65534)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>stored_nlen_bounds_endpoints</strong></div><span class="decl-line">line 859</span></div><pre><code>law stored_nlen_bounds_endpoints {
+    stored_nlen_ok(0, 65535) &amp;&amp; stored_nlen_ok(65535, 0) &amp;&amp; !stored_nlen_ok(65536, 0) &amp;&amp;
+            !stored_nlen_ok(0, 65534)
+}</code></pre></div><div class="decl searchable" id="laws-lz77_backref_rejects_zero" data-search="lz77_backref_rejects_zero law lz77_backref_rejects_zero {
+    for out_len: int: !lz77_backref_ok(out_len, 0)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>lz77_backref_rejects_zero</strong></div><span class="decl-line">line 867</span></div><pre><code>law lz77_backref_rejects_zero {
+    for out_len: int: !lz77_backref_ok(out_len, 0)
+}</code></pre></div><div class="decl searchable" id="laws-lz77_backref_rejects_past_start" data-search="lz77_backref_rejects_past_start law lz77_backref_rejects_past_start {
+    for out_len: int, dist: int: if dist &gt; out_len { !lz77_backref_ok(out_len, dist) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>lz77_backref_rejects_past_start</strong></div><span class="decl-line">line 874</span></div><pre><code>law lz77_backref_rejects_past_start {
+    for out_len: int, dist: int: if dist &gt; out_len { !lz77_backref_ok(out_len, dist) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-lz77_backref_rejects_over_window" data-search="lz77_backref_rejects_over_window law lz77_backref_rejects_over_window {
+    for out_len: int, dist: int: if dist &gt; 32768 { !lz77_backref_ok(out_len, dist) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>lz77_backref_rejects_over_window</strong></div><span class="decl-line">line 886</span></div><pre><code>law lz77_backref_rejects_over_window {
+    for out_len: int, dist: int: if dist &gt; 32768 { !lz77_backref_ok(out_len, dist) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-lz77_src_index_self_distance" data-search="lz77_src_index_self_distance law lz77_src_index_self_distance {
+    for out_len: int: lz77_src_index(out_len, out_len) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>lz77_src_index_self_distance</strong></div><span class="decl-line">line 898</span></div><pre><code>law lz77_src_index_self_distance {
+    for out_len: int: lz77_src_index(out_len, out_len) == 0
+}</code></pre></div><div class="decl searchable" id="laws-kraft_zero_counts_doubles" data-search="kraft_zero_counts_doubles law kraft_zero_counts_doubles {
+    for left: int: kraft_next(left, 0) == left * 2
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>kraft_zero_counts_doubles</strong></div><span class="decl-line">line 905</span></div><pre><code>law kraft_zero_counts_doubles {
+    for left: int: kraft_next(left, 0) == left * 2
+}</code></pre></div><div class="decl searchable" id="laws-kraft_exact_saturation_zero" data-search="kraft_exact_saturation_zero law kraft_exact_saturation_zero {
+    for left: int: kraft_next(left, left * 2) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>kraft_exact_saturation_zero</strong></div><span class="decl-line">line 912</span></div><pre><code>law kraft_exact_saturation_zero {
+    for left: int: kraft_next(left, left * 2) == 0
+}</code></pre></div><div class="decl searchable" id="laws-kraft_fixed_huffman_complete" data-search="kraft_fixed_huffman_complete law kraft_fixed_huffman_complete {
+    kraft_next(kraft_next(kraft_next(64, 24), 152), 112) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>kraft_fixed_huffman_complete</strong></div><span class="decl-line">line 919</span></div><pre><code>law kraft_fixed_huffman_complete {
+    kraft_next(kraft_next(kraft_next(64, 24), 152), 112) == 0
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Constants</h4><a href="#constants-mod_adler">mod_adler</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-adler_mod">adler_mod</a><a href="#functions-adler_step_s1">adler_step_s1</a><a href="#functions-adler_step_s2">adler_step_s2</a><a href="#functions-adler_combine">adler_combine</a><a href="#functions-zlib_header_ok">zlib_header_ok</a><a href="#functions-stored_nlen_ok">stored_nlen_ok</a><a href="#functions-lz77_backref_ok">lz77_backref_ok</a><a href="#functions-lz77_src_index">lz77_src_index</a><a href="#functions-kraft_next">kraft_next</a><a href="#functions-adler32">adler32</a><a href="#functions-reverse_bits">reverse_bits</a><a href="#functions-build_huffman">build_huffman</a><a href="#functions-fixed_lit_lengths">fixed_lit_lengths</a><a href="#functions-fixed_dist_lengths">fixed_dist_lengths</a><a href="#functions-length_bases">length_bases</a><a href="#functions-length_extras">length_extras</a><a href="#functions-dist_bases">dist_bases</a><a href="#functions-dist_extras">dist_extras</a><a href="#functions-cl_order">cl_order</a><a href="#functions-decode_sym">decode_sym</a><a href="#functions-read_bits">read_bits</a><a href="#functions-decompress">decompress</a><a href="#functions-put_bits">put_bits</a><a href="#functions-flush_bits">flush_bits</a><a href="#functions-put_fixed_lit">put_fixed_lit</a><a href="#functions-emit_len_dist">emit_len_dist</a><a href="#functions-compress">compress</a><a href="#functions-compress_level">compress_level</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-adler_empty_identity">adler_empty_identity</a><a href="#laws-adler_combine_high_word">adler_combine_high_word</a><a href="#laws-adler_step_zero_byte">adler_step_zero_byte</a><a href="#laws-adler_step_small_sum_exact">adler_step_small_sum_exact</a><a href="#laws-adler_step_small_bounds">adler_step_small_bounds</a><a href="#laws-zlib_header_presets_valid">zlib_header_presets_valid</a><a href="#laws-zlib_header_rejects_bad_cm">zlib_header_rejects_bad_cm</a><a href="#laws-zlib_header_rejects_fdict">zlib_header_rejects_fdict</a><a href="#laws-stored_nlen_complement">stored_nlen_complement</a><a href="#laws-stored_nlen_rejects_negative">stored_nlen_rejects_negative</a><a href="#laws-stored_nlen_rejects_oversize">stored_nlen_rejects_oversize</a><a href="#laws-stored_nlen_bounds_endpoints">stored_nlen_bounds_endpoints</a><a href="#laws-lz77_backref_rejects_zero">lz77_backref_rejects_zero</a><a href="#laws-lz77_backref_rejects_past_start">lz77_backref_rejects_past_start</a><a href="#laws-lz77_backref_rejects_over_window">lz77_backref_rejects_over_window</a><a href="#laws-lz77_src_index_self_distance">lz77_src_index_self_distance</a><a href="#laws-kraft_zero_counts_doubles">kraft_zero_counts_doubles</a><a href="#laws-kraft_exact_saturation_zero">kraft_exact_saturation_zero</a><a href="#laws-kraft_fixed_huffman_complete">kraft_fixed_huffman_complete</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laws &amp; Proofs — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html" style="color:#fff;font-weight:600">Laws</a>
+    <a href="../../pkg/index.html">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="container"><h1>Laws &amp; Proofs in Pleb</h1>
+<p><strong>The human reads the 3-line <code>law</code>. The LLM writes the implementation and <code>proof</code>. Lean <code>4.34.0</code> independently verifies both.</strong></p>
+<p>Unit tests only check the inputs you thought to write. A Pleb <code>law</code> states a universal invariant over <em>all</em> inputs — every integer, every list, every enum variant — and the compiler checks the <code>proof</code> on every <code>pleb check</code>, with zero runtime overhead and guaranteed termination (<code>S3</code>).</p>
+<p>---</p>
+<h2 id="1-the-human-llm-workflow">1. The Human + LLM Workflow</h2>
+<p>When an LLM generates systems code, reviewing 200 lines of branching arithmetic and 300 lines of unit tests is slow and error-prone. With Pleb laws, you flip the review burden:</p>
+<p>1. <strong>You review the <code>law</code> (3–5 lines):</strong> Does the stated invariant actually say what your domain requires? (e.g. <em>&quot;clamping always stays in <code>[lo, hi]</code>&quot;</em>, <em>&quot;AABB overlap is symmetric&quot;</em>, <em>&quot;rate-limiter never allows negative remaining tokens&quot;</em>.)</p>
+<p>2. <strong>The LLM writes the function and <code>proof</code>:</strong> The compiler checks both structurally in milliseconds (<code>pleb check</code>). If a branch is missed or an edge case is wrong, <code>pleb check</code> rejects it with an exact diagnostic (<code>E201</code>–<code>E209</code>).</p>
+<p>3. <strong>Independent Lean <code>4.34.0</code> replay audits the compiler itself:</strong> Running <code>pleb check --certificates</code> emits proof certificates that <code>KernelCheck.lean</code> replays from scratch using only <code>[propext, Classical.choice, Quot.sound]</code>. And <code>pleb.sum</code> records a <code>laws:</code> attestation for every dependency.</p>
+<p>---</p>
+<h2 id="2-anatomy-of-a-law-and-proof">2. Anatomy of a <code>law</code> and <code>proof</code></h2>
+<p>A <code>law</code> declares a universal boolean property — either in compact <strong>test-like syntax</strong> (<code>law name(x: T, y: U) { &lt;goal&gt; }</code>, with <code>proof</code> elided or <code>proof { auto }</code>) or in explicit quantifier + proof form (<code>law name { for x: T, y: U: &lt;goal&gt; } proof { ... }</code>):</p>
+<pre><code class="lang-pleb">func clamp(x: int, lo: int, hi: int) int {
+    if lo &gt; hi { return lo }
+    if x &lt; lo { return lo }
+    if x &gt; hi { return hi }
+    return x
+}
+
+# Compact test-like form: Pleb synthesizes explicit case splits and Lean 4.34.0 replays them.
+law clamp_stays_in_bounds(x: int, lo: int, hi: int) {
+    if lo &lt;= hi { clamp(x, lo, hi) &gt;= lo &amp;&amp; clamp(x, lo, hi) &lt;= hi } else { true }
+}</code></pre>
+<p>Explicit <code>proof { ... }</code> gives full control for induction, lemma calls, or documenting branch structure:</p>
+<pre><code class="lang-pleb">func clamp_exp(x: int, lo: int, hi: int) int {
+    if lo &gt; hi { return lo }
+    if x &lt; lo { return lo }
+    if x &gt; hi { return hi }
+    return x
+}
+
+law clamp_exp_in_bounds {
+    for x: int, lo: int, hi: int: if lo &lt;= hi {
+        clamp_exp(x, lo, hi) &gt;= lo &amp;&amp; clamp_exp(x, lo, hi) &lt;= hi
+    } else {
+        true
+    }
+}
+proof {
+    case lo &lt;= hi {
+        case x &lt; lo {
+            done
+        }
+        case x &gt;= lo {
+            case x &gt; hi {
+                done
+            }
+            case x &lt;= hi {
+                done
+            }
+        }
+    }
+    case lo &gt; hi {
+        done
+    }
+}</code></pre>
+<p>Run <code>pleb test</code> on a <code><em>_test.pleb</code> file to check both <code>PROVED</code> laws and <code>PASS</code>/<code>FAIL</code> runtime <code>test_</em></code> functions in a single unified summary:</p>
+<pre><code class="lang-text">PROVED  clamp_stays_in_bounds
+PASS    test_clamp_integration
+1 laws proved, 1 passed, 0 failed</code></pre>
+<h3 id="how-to-read-that-in-5-seconds">How to read that in 5 seconds</h3>
+<ul>
+<li><strong><code>for x: int, lo: int, hi: int:</code></strong> — holds for <em>every</em> arbitrary-precision integer (not just 64-bit, not just sample test cases).</li>
+<li><strong><code>case ... { ... }</code></strong> — splits the proof into exhaustive sub-cases. Every branch must close with <code>done</code> (otherwise <code>E204: open branch</code>).</li>
+<li><strong><code>done</code></strong> — instructs Pleb&#x27;s symbolic reducer to unfold function definitions, simplify arithmetic/booleans under the branch&#x27;s known facts, and verify the goal reduces to <code>true</code>.</li>
+</ul>
+<p>---</p>
+<h2 id="3-every-proof-tactic">3. Every Proof Tactic</h2>
+<p>Pleb&#x27;s proof language is intentionally tiny — five moves cover all 376 laws across <code>std/*</code>, MVS package resolution, and the flagship apps.</p>
+<h3 id="3-1-done-direct-reduction-algebraic-normalization">3.1 <code>done</code> — Direct Reduction &amp; Algebraic Normalization</h3>
+<p>For concrete identities, algebraic equalities (<code>x + y == y + x</code>), and short-circuiting safety guards (<code>x == 0 || 1 / x == 1 / x</code>), <code>done</code> alone closes the law:</p>
+<pre><code class="lang-pleb">func add_score(score: int, delta: int) int {
+    if delta &lt;= 0 { return score }
+    return score + delta
+}
+
+law score_additive_zero {
+    for s: int: add_score(s, 0) == s
+}
+proof {
+    done
+}
+
+law safe_division_guard {
+    for x: int: (x == 0 || 1 / x == 1 / x) == true
+}
+proof {
+    done
+}</code></pre>
+<h3 id="3-2-case-pred-boolean-inequality-splits">3.2 <code>case &lt;pred&gt; { ... }</code> — Boolean &amp; Inequality Splits</h3>
+<p>When a function branches on <code>if</code>, mirror its branch condition with complementary <code>case</code> blocks:</p>
+<pre><code class="lang-pleb">func max_int(a: int, b: int) int {
+    return if a &gt;= b { a } else { b }
+}
+
+law max_int_commutes {
+    for a: int, b: int: max_int(a, b) == max_int(b, a)
+}
+proof {
+    case a &gt;= b {
+        case b &gt;= a {
+            done
+        }
+        case b &lt; a {
+            done
+        }
+    }
+    case a &lt; b {
+        done
+    }
+}</code></pre>
+<p>&gt; <strong>Tip (Guard-Shape Matching):</strong> Match the exact comparison shape used in the function (<code>&lt; 1</code> vs. <code>&gt;= 1</code>, not <code>&lt;= 0</code> vs. <code>&gt;= 1</code>) so the symbolic reducer immediately fires the matching <code>if</code> branch.</p>
+<h3 id="3-3-cases-val-structural-case-analysis-choice-bool-opt-t">3.3 <code>cases &lt;val&gt; { ... }</code> — Structural Case Analysis (<code>choice</code>, <code>bool</code>, <code>opt&lt;T&gt;</code>)</h3>
+<p>Use <code>cases</code> to split exhaustively over every variant of a <code>choice</code> (sum type):</p>
+<pre><code class="lang-pleb">choice Route {
+    health,
+    tasks,
+    not_found,
+}
+
+func route_status(r: Route) int {
+    return case r {
+        health =&gt; 200,
+        tasks =&gt; 200,
+        not_found =&gt; 404,
+    }
+}
+
+law route_status_valid_http {
+    for r: Route: route_status(r) &gt;= 200 &amp;&amp; route_status(r) &lt; 500
+}
+proof {
+    cases r {
+        case health {
+            done
+        }
+        case tasks {
+            done
+        }
+        case not_found {
+            done
+        }
+    }
+}</code></pre>
+<h3 id="3-4-induct-val-ih-structural-induction-list-t-choice-int">3.4 <code>induct &lt;val&gt; { ... }</code> + <code>ih(...)</code> — Structural Induction (<code>list&lt;T&gt;</code>, <code>choice</code>, <code>int</code>)</h3>
+<p>For lists, recursive <code>choice</code>s, or integers, <code>induct</code> gives you an inductive hypothesis <code>ih(smaller)</code> that can only be applied to structurally smaller terms (<code>E201</code> rejects non-decreasing applications):</p>
+<pre><code class="lang-pleb">law list_length_additive {
+    for xs: list&lt;int&gt;, ys: list&lt;int&gt;: (xs + ys).len() == xs.len() + ys.len()
+}
+proof {
+    induct xs {
+        case nil {
+            done
+        }
+        case cons(head, tail) {
+            ih(tail)
+            done
+        }
+    }
+}</code></pre>
+<p>Induction also works on recursive <code>choice</code> types (<code>cases</code> without recursion, <code>induct</code> with <code>ih(child)</code>) and on <code>int</code> (<code>case zero</code>, <code>case positive(pred)</code>, <code>case negative(pred)</code>):</p>
+<pre><code class="lang-pleb">choice Chain {
+    end,
+    link(Chain),
+}
+
+law chain_reflexive {
+    for c: Chain: c == c
+}
+proof {
+    induct c {
+        case end {
+            done
+        }
+        case link(prev) {
+            ih(prev)
+            done
+        }
+    }
+}</code></pre>
+<h3 id="3-5-calling-previously-proved-lemmas">3.5 Calling Previously Proved Lemmas</h3>
+<p>Any <code>law</code> proved earlier in the module can be invoked inside a later <code>proof</code> by name to introduce its equality into the current branch:</p>
+<pre><code class="lang-pleb">law add_comm {
+    for x: int, y: int: x + y == y + x
+}
+proof {
+    done
+}
+
+law plus_one_comm {
+    for n: int: n + 1 == 1 + n
+}
+proof {
+    add_comm(n, 1)
+    done
+}</code></pre>
+<p>---</p>
+<h3 id="3-6-auto-and-elided-proof-bounded-guard-splitting-synthesis">3.6 <code>auto</code> (and elided <code>proof</code>) — Bounded Guard-Splitting Synthesis</h3>
+<p>Omit <code>proof { ... }</code> altogether or write <code>proof { auto }</code> for laws that close by direct reduction, <code>bool</code>/<code>choice</code> <code>cases</code>, or <code>if</code>-guard splitting. The synthesizer is strictly S3-bounded and emits the <strong>exact same elementary <code>case</code>/<code>cases</code>/<code>done</code> proof certificate</strong> — so Lean <code>4.34.0</code> (<code>KernelCheck.lean</code>) verifies it with zero expansion of the trusted kernel:</p>
+<pre><code class="lang-pleb">func abs_i(x: int) int {
+    if x &lt; 0 { return 0 - x }
+    return x
+}
+
+law abs_i_spec(x: int) {
+    if x &lt; 0 { abs_i(x) == 0 - x } else { abs_i(x) == x }
+}
+proof {
+    auto
+}</code></pre>
+<p>&gt; <strong>Note:</strong> An explicit empty <code>proof {}</code> is still rejected with <code>E204</code> (<code>proof branch has no closing step</code>). Use <code>proof { auto }</code> or omit the <code>proof</code> block when you want automatic synthesis.</p>
+<h2 id="4-laws-vs-tests-the-functional-core-imperative-shell-pattern">4. Laws vs. Tests: The &quot;Functional Core, Imperative Shell&quot; Pattern</h2>
+<p>Pleb&#x27;s proof kernel deliberately restricts laws to the <strong>pure, loop-free fragment</strong> so proof checking is always decidable (<code>S3</code>) and fast:</p>
+<table><thead><tr><th>What works in <code>law</code> / <code>proof</code></th><th>What belongs in <code>pleb test</code></th></tr></thead><tbody>
+<tr><td>Pure functions without <code>for</code> loops</td><td>Functions with <code>for</code> loops (<code>E209</code>)</td></tr>
+<tr><td><code>int</code>, <code>bool</code>, <code>str</code>, <code>list&lt;T&gt;</code>, <code>opt&lt;T&gt;</code>, tuples, <code>choice</code>, <code>struct</code></td><td><code>map&lt;K, V&gt;</code> (<code>E208</code>), <code>float</code>, channels/threads</td></tr>
+<tr><td>Universal domain invariants (routing, rate-limiting, bounds, collision, version ordering, bit/header math)</td><td>Side effects: sockets, files, X11, timers, RFC/NIST crypto byte vectors, integration &amp; soak tests</td></tr>
+</tbody></table>
+<p><strong>Best practice — split every real module in two:</strong></p>
+<p>1. *<em>Pure core (<code></em>_laws.pleb</code> or pure helpers):** Put every decision rule, bounds check, state transition, header validator, and invariant in small loop-free functions with <code>law</code> / <code>proof</code> blocks right beside them.</p>
+<p>   - See <code>examples/web-server/router_laws.pleb</code> &amp; <code>limiter_laws.pleb</code> (<code>12</code> Lean-replayed laws).</p>
+<p>   - See <code>examples/2d-game/physics_laws.pleb</code> &amp; <code>grid_laws.pleb</code> (<code>15</code> Lean-replayed laws, including 8-variable universal <code>aabb_overlap_symmetric</code>).</p>
+<p>   - See <code>hardening/mvs_laws.pleb</code> (<code>12</code> Lean-replayed Minimal Version Selection laws).</p>
+<p>   - See <code>std/compress/zlib.pleb</code> (<code>19</code> Lean-replayed RFC 1950/1951 header &amp; bit invariants).</p>
+<p>2. <strong>Thin imperative shell (<code>main.pleb</code>):</strong> Calls those verified pure functions inside <code>for</code> loops, socket handlers, or game loops, and verifies end-to-end behavior with <code>pleb test</code>.</p>
+<p>---</p>
+<h2 id="5-exporting-certificates-lean-4-34-0-replay">5. Exporting Certificates &amp; Lean <code>4.34.0</code> Replay</h2>
+<p>You don&#x27;t have to trust Pleb&#x27;s compiler to trust your laws:</p>
+<pre><code class="lang-sh"># 1. Check code and print proof certificates to stdout
+pleb check --certificates my_laws.pleb
+
+# 2. Replay certificates in Lean 4.34.0 (from the Pleb repo)
+python3 hardening/emit-certificates.py &quot;$(which pleb)&quot; /tmp/certs
+sh hardening/replay-certificates.sh /tmp/certs</code></pre>
+<p><code>replay-certificates.sh</code> compiles <code>KernelRules.lean</code>, runs <code>KernelCheck.lean</code> over every <code>.cert</code> file, and asserts that <code>KernelRules.checkLaws_sound</code> depends <strong>only</strong> on <code>[propext, Classical.choice, Quot.sound]</code>.</p>
+<p>---</p>
+<h2 id="6-proof-error-reference-e201-e209">6. Proof Error Reference (<code>E201</code>–<code>E209</code>)</h2>
+<table><thead><tr><th>Code</th><th>Meaning</th><th>Fix</th></tr></thead><tbody>
+<tr><td><code>E201</code></td><td>Non-decreasing induction (<code>ih</code> called on non-smaller term)</td><td>Apply <code>ih(...)</code> strictly to a sub-term bound by <code>case cons(_, tail)</code> or <code>case positive(pred)</code></td></tr>
+<tr><td><code>E202</code></td><td>Undefined symbol in proof</td><td>Define the function or prove the lemma earlier in the file</td></tr>
+<tr><td><code>E203</code></td><td>Proof reduction exceeded finite budget (<code>S3</code>)</td><td>Split into smaller helper lemmas or add an intermediate <code>case</code> split</td></tr>
+<tr><td><code>E204</code></td><td>Open branch (cases are not exhaustive or missing <code>done</code>)</td><td>Cover the missing complement case (e.g. <code>a &lt; b</code> alongside <code>a &gt;= b</code>) and end each branch with <code>done</code></td></tr>
+<tr><td><code>E205</code></td><td>Mismatched goal (reduced to <code>false</code> or distinct term)</td><td>Check the law statement or function logic — the invariant may genuinely be false</td></tr>
+<tr><td><code>E206</code></td><td>Law/binder mismatch (e.g. case binder shadows a <code>const</code>)</td><td>Rename the binder or instantiate the lemma with matching argument types</td></tr>
+<tr><td><code>E207</code></td><td>Circular proof</td><td>Break the cycle with an earlier base lemma</td></tr>
+<tr><td><code>E208</code></td><td>Law over partial/unsupported construct (e.g. unguarded <code>1/0</code>, <code>map</code>)</td><td>Guard divisors (`x == 0 \</td><td>\</td><td>...`) or factor out pure core helpers</td></tr>
+<tr><td><code>E209</code></td><td>Law references a function containing a <code>for</code> loop</td><td>Factor loop-free step/invariant logic into a pure helper function and test the loop shell</td></tr>
+</tbody></table></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

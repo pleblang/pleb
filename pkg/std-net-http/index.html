@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/net/http — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable active" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/net/http</h1><span class="badge badge-law">✓ 6 Lean-replayed laws</span></div><p style="color:var(--muted)">RFC 9110 / RFC 9112 HTTP/1.1 client and server with keep-alive, chunked transfer, cookies, gzip, and SSE.</p><p>LLM compact spec: <a href="../../llm/pkg/std-net-http.md">/llm/pkg/std-net-http.md</a></p><h2 id="types">Types (2)</h2><div class="decl searchable" id="types-Request" data-search="Request struct Request {
+    method:  str,
+    target:  str,
+    path:    str,
+    query:   str,
+    version: str,
+    headers: map&lt;str, str&gt;,
+    body:    list&lt;byte&gt;,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Request</strong></div><span class="decl-line">line 13</span></div><p style="margin:6px 0 8px">Parsed HTTP/1.1 request.</p><pre><code>struct Request {
+    method:  str,
+    target:  str,
+    path:    str,
+    query:   str,
+    version: str,
+    headers: map&lt;str, str&gt;,
+    body:    list&lt;byte&gt;,
+}</code></pre></div><div class="decl searchable" id="types-Response" data-search="Response struct Response {
+    status:  int,
+    headers: map&lt;str, str&gt;,
+    body:    list&lt;byte&gt;,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Response</strong></div><span class="decl-line">line 24</span></div><p style="margin:6px 0 8px">HTTP/1.1 response.</p><pre><code>struct Response {
+    status:  int,
+    headers: map&lt;str, str&gt;,
+    body:    list&lt;byte&gt;,
+}</code></pre></div><h2 id="functions">Functions (26)</h2><div class="decl searchable" id="functions-valid_status" data-search="valid_status func valid_status(code: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>valid_status</strong></div><span class="decl-line">line 31</span></div><p style="margin:6px 0 8px">Pure helper: validates HTTP status code range (100..599).</p><pre><code>func valid_status(code: int) bool</code></pre></div><div class="decl searchable" id="functions-is_success_status" data-search="is_success_status func is_success_status(code: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>is_success_status</strong></div><span class="decl-line">line 36</span></div><p style="margin:6px 0 8px">Pure helper: returns true for 2xx successful HTTP status codes.</p><pre><code>func is_success_status(code: int) bool</code></pre></div><div class="decl searchable" id="functions-is_safe_method" data-search="is_safe_method func is_safe_method(method: str) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>is_safe_method</strong></div><span class="decl-line">line 41</span></div><p style="margin:6px 0 8px">Pure helper: returns true for standard HTTP methods.</p><pre><code>func is_safe_method(method: str) bool</code></pre></div><div class="decl searchable" id="functions-status_text" data-search="status_text func status_text(code: int) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>status_text</strong></div><span class="decl-line">line 46</span></div><p style="margin:6px 0 8px">Pure helper: returns RFC 9110 reason phrase for common HTTP status codes.</p><pre><code>func status_text(code: int) str</code></pre></div><div class="decl searchable" id="functions-crlf" data-search="crlf func crlf() str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>crlf</strong></div><span class="decl-line">line 66</span></div><pre><code>func crlf() str</code></pre></div><div class="decl searchable" id="functions-header_get" data-search="header_get func header_get(headers: &amp;map&lt;str, str&gt;, name: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>header_get</strong></div><span class="decl-line">line 71</span></div><p style="margin:6px 0 8px">Looks up an HTTP header case-insensitively (keys are normalized lowercase).</p><pre><code>func header_get(headers: &amp;map&lt;str, str&gt;, name: str) str</code></pre></div><div class="decl searchable" id="functions-header_set" data-search="header_set func header_set(headers: &amp;mut map&lt;str, str&gt;, name: str, value: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>header_set</strong></div><span class="decl-line">line 78</span></div><p style="margin:6px 0 8px">Sets a normalized lowercase HTTP header.</p><pre><code>func header_set(headers: &amp;mut map&lt;str, str&gt;, name: str, value: str)</code></pre></div><div class="decl searchable" id="functions-text_response" data-search="text_response func text_response(status: int, body: str) Response"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>text_response</strong></div><span class="decl-line">line 83</span></div><p style="margin:6px 0 8px">Constructs a plain-text HTTP Response.</p><pre><code>func text_response(status: int, body: str) Response</code></pre></div><div class="decl searchable" id="functions-json_response" data-search="json_response func json_response(status: int, json_body: str) Response"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>json_response</strong></div><span class="decl-line">line 90</span></div><p style="margin:6px 0 8px">Constructs a JSON HTTP Response.</p><pre><code>func json_response(status: int, json_body: str) Response</code></pre></div><div class="decl searchable" id="functions-html_response" data-search="html_response func html_response(status: int, html_body: str) Response"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>html_response</strong></div><span class="decl-line">line 97</span></div><p style="margin:6px 0 8px">Constructs an HTML HTTP Response.</p><pre><code>func html_response(status: int, html_body: str) Response</code></pre></div><div class="decl searchable" id="functions-gzip_response" data-search="gzip_response func gzip_response(resp: Response) Response"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gzip_response</strong></div><span class="decl-line">line 104</span></div><p style="margin:6px 0 8px">Compresses a Response body with gzip and sets Content-Encoding: gzip.</p><pre><code>func gzip_response(resp: Response) Response</code></pre></div><div class="decl searchable" id="functions-format_sse" data-search="format_sse func format_sse(event_name: str, data: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>format_sse</strong></div><span class="decl-line">line 112</span></div><p style="margin:6px 0 8px">Formats a Server-Sent Events (SSE) message frame.</p><pre><code>func format_sse(event_name: str, data: str) str</code></pre></div><div class="decl searchable" id="functions-parse_cookies" data-search="parse_cookies func parse_cookies(cookie_header: str) map&lt;str, str&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>parse_cookies</strong></div><span class="decl-line">line 123</span></div><p style="margin:6px 0 8px">Parses an HTTP Cookie header (&quot;a=1; b=2&quot;) into a map.</p><pre><code>func parse_cookies(cookie_header: str) map&lt;str, str&gt;</code></pre></div><div class="decl searchable" id="functions-find_header_end" data-search="find_header_end func find_header_end(buf: &amp;list&lt;byte&gt;) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>find_header_end</strong></div><span class="decl-line">line 137</span></div><pre><code>func find_header_end(buf: &amp;list&lt;byte&gt;) int</code></pre></div><div class="decl searchable" id="functions-parse_request" data-search="parse_request func parse_request(raw: &amp;list&lt;byte&gt;) (Request, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>parse_request</strong></div><span class="decl-line">line 149</span></div><p style="margin:6px 0 8px">Parses a raw HTTP/1.1 request byte buffer into a Request struct.</p><pre><code>func parse_request(raw: &amp;list&lt;byte&gt;) (Request, err)</code></pre></div><div class="decl searchable" id="functions-decode_chunked" data-search="decode_chunked func decode_chunked(raw: &amp;list&lt;byte&gt;) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>decode_chunked</strong></div><span class="decl-line">line 189</span></div><p style="margin:6px 0 8px">Decodes an HTTP/1.1 chunked transfer-encoded body.</p><pre><code>func decode_chunked(raw: &amp;list&lt;byte&gt;) (list&lt;byte&gt;, err)</code></pre></div><div class="decl searchable" id="functions-read_request" data-search="read_request func read_request(conn: &amp;net::TcpConn, leftover: &amp;mut list&lt;byte&gt;) (Request, bool, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>read_request</strong></div><span class="decl-line">line 218</span></div><p style="margin:6px 0 8px">Reads one complete HTTP/1.1 request from a TcpConn (supporting Content-Length and keep-alive buffer).</p><pre><code>func read_request(conn: &amp;net::TcpConn, leftover: &amp;mut list&lt;byte&gt;) (Request, bool, err)</code></pre></div><div class="decl searchable" id="functions-format_response" data-search="format_response func format_response(resp: &amp;Response, keep_alive: bool) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>format_response</strong></div><span class="decl-line">line 262</span></div><p style="margin:6px 0 8px">Serializes an HTTP/1.1 Response into wire bytes with Content-Length and deterministic header order.</p><pre><code>func format_response(resp: &amp;Response, keep_alive: bool) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-write_response" data-search="write_response func write_response(conn: &amp;net::TcpConn, resp: &amp;Response, keep_alive: bool) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>write_response</strong></div><span class="decl-line">line 281</span></div><p style="margin:6px 0 8px">Writes a serialized HTTP/1.1 Response to conn.</p><pre><code>func write_response(conn: &amp;net::TcpConn, resp: &amp;Response, keep_alive: bool) err</code></pre></div><div class="decl searchable" id="functions-wants_keep_alive" data-search="wants_keep_alive func wants_keep_alive(req: &amp;Request) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>wants_keep_alive</strong></div><span class="decl-line">line 287</span></div><p style="margin:6px 0 8px">Returns true when an HTTP/1.1 request allows persistent keep-alive connections.</p><pre><code>func wants_keep_alive(req: &amp;Request) bool</code></pre></div><div class="decl searchable" id="functions-format_request" data-search="format_request func format_request( method:     str, host_hdr:   str, path_query: str, headers:    &amp;map&lt;str, str&gt;, body:       &amp;list&lt;byte&gt; ) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>format_request</strong></div><span class="decl-line">line 295</span></div><p style="margin:6px 0 8px">Formats an outbound HTTP/1.1 client request.</p><pre><code>func format_request( method:     str, host_hdr:   str, path_query: str, headers:    &amp;map&lt;str, str&gt;, body:       &amp;list&lt;byte&gt; ) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-parse_response" data-search="parse_response func parse_response(raw: &amp;list&lt;byte&gt;) (Response, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>parse_response</strong></div><span class="decl-line">line 321</span></div><p style="margin:6px 0 8px">Parses an HTTP/1.1 response from raw wire bytes (handling Content-Length and chunked transfer).</p><pre><code>func parse_response(raw: &amp;list&lt;byte&gt;) (Response, err)</code></pre></div><div class="decl searchable" id="functions-close_tcp_err" data-search="close_tcp_err func close_tcp_err(conn: &amp;mut net::TcpConn, problem: err) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>close_tcp_err</strong></div><span class="decl-line">line 361</span></div><pre><code>func close_tcp_err(conn: &amp;mut net::TcpConn, problem: err) err</code></pre></div><div class="decl searchable" id="functions-do_request" data-search="do_request func do_request( method:  str, raw_url: str, headers: map&lt;str, str&gt;, body:    list&lt;byte&gt; ) (Response, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>do_request</strong></div><span class="decl-line">line 368</span></div><p style="margin:6px 0 8px">Performs an HTTP/1.1 request to raw_url (http://host:port/path?query) and returns the Response.</p><pre><code>func do_request( method:  str, raw_url: str, headers: map&lt;str, str&gt;, body:    list&lt;byte&gt; ) (Response, err)</code></pre></div><div class="decl searchable" id="functions-get" data-search="get func get(raw_url: str) (Response, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>get</strong></div><span class="decl-line">line 400</span></div><p style="margin:6px 0 8px">Performs an HTTP/1.1 GET request.</p><pre><code>func get(raw_url: str) (Response, err)</code></pre></div><div class="decl searchable" id="functions-post" data-search="post func post(raw_url: str, content_type: str, body: list&lt;byte&gt;) (Response, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>post</strong></div><span class="decl-line">line 405</span></div><p style="margin:6px 0 8px">Performs an HTTP/1.1 POST request with Content-Type and body.</p><pre><code>func post(raw_url: str, content_type: str, body: list&lt;byte&gt;) (Response, err)</code></pre></div><h2 id="laws">Verified Laws (6)</h2><div class="decl searchable" id="laws-status_code_bounds" data-search="status_code_bounds law status_code_bounds {
+    valid_status(100) &amp;&amp; valid_status(200) &amp;&amp; valid_status(404) &amp;&amp; valid_status(599) &amp;&amp;
+            !valid_status(99) &amp;&amp; !valid_status(600)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>status_code_bounds</strong></div><span class="decl-line">line 411</span></div><pre><code>law status_code_bounds {
+    valid_status(100) &amp;&amp; valid_status(200) &amp;&amp; valid_status(404) &amp;&amp; valid_status(599) &amp;&amp;
+            !valid_status(99) &amp;&amp; !valid_status(600)
+}</code></pre></div><div class="decl searchable" id="laws-success_status_range" data-search="success_status_range law success_status_range {
+    is_success_status(200) &amp;&amp; is_success_status(201) &amp;&amp; is_success_status(204) &amp;&amp;
+            is_success_status(299) &amp;&amp; !is_success_status(199) &amp;&amp; !is_success_status(300)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>success_status_range</strong></div><span class="decl-line">line 419</span></div><pre><code>law success_status_range {
+    is_success_status(200) &amp;&amp; is_success_status(201) &amp;&amp; is_success_status(204) &amp;&amp;
+            is_success_status(299) &amp;&amp; !is_success_status(199) &amp;&amp; !is_success_status(300)
+}</code></pre></div><div class="decl searchable" id="laws-success_implies_valid_status" data-search="success_implies_valid_status law success_implies_valid_status {
+    for c: int: if is_success_status(c) {
+        if c &gt;= 100 { if c &lt;= 599 { valid_status(c) } else { true } } else { true }
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>success_implies_valid_status</strong></div><span class="decl-line">line 427</span></div><pre><code>law success_implies_valid_status {
+    for c: int: if is_success_status(c) {
+        if c &gt;= 100 { if c &lt;= 599 { valid_status(c) } else { true } } else { true }
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-safe_methods_readonly" data-search="safe_methods_readonly law safe_methods_readonly {
+    is_safe_method(&quot;GET&quot;) &amp;&amp; is_safe_method(&quot;HEAD&quot;) &amp;&amp; is_safe_method(&quot;OPTIONS&quot;) &amp;&amp;
+            !is_safe_method(&quot;POST&quot;) &amp;&amp; !is_safe_method(&quot;DELETE&quot;)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>safe_methods_readonly</strong></div><span class="decl-line">line 456</span></div><pre><code>law safe_methods_readonly {
+    is_safe_method(&quot;GET&quot;) &amp;&amp; is_safe_method(&quot;HEAD&quot;) &amp;&amp; is_safe_method(&quot;OPTIONS&quot;) &amp;&amp;
+            !is_safe_method(&quot;POST&quot;) &amp;&amp; !is_safe_method(&quot;DELETE&quot;)
+}</code></pre></div><div class="decl searchable" id="laws-status_text_standard" data-search="status_text_standard law status_text_standard {
+    status_text(200) == &quot;OK&quot; &amp;&amp; status_text(404) == &quot;Not Found&quot; &amp;&amp;
+            status_text(500) == &quot;Internal Server Error&quot;
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>status_text_standard</strong></div><span class="decl-line">line 464</span></div><pre><code>law status_text_standard {
+    status_text(200) == &quot;OK&quot; &amp;&amp; status_text(404) == &quot;Not Found&quot; &amp;&amp;
+            status_text(500) == &quot;Internal Server Error&quot;
+}</code></pre></div><div class="decl searchable" id="laws-status_invalid_lt_100" data-search="status_invalid_lt_100 law status_invalid_lt_100 {
+    for c: int: if c &lt; 100 { !valid_status(c) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>status_invalid_lt_100</strong></div><span class="decl-line">line 472</span></div><pre><code>law status_invalid_lt_100 {
+    for c: int: if c &lt; 100 { !valid_status(c) } else { true }
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-Request">Request</a><a href="#types-Response">Response</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-valid_status">valid_status</a><a href="#functions-is_success_status">is_success_status</a><a href="#functions-is_safe_method">is_safe_method</a><a href="#functions-status_text">status_text</a><a href="#functions-crlf">crlf</a><a href="#functions-header_get">header_get</a><a href="#functions-header_set">header_set</a><a href="#functions-text_response">text_response</a><a href="#functions-json_response">json_response</a><a href="#functions-html_response">html_response</a><a href="#functions-gzip_response">gzip_response</a><a href="#functions-format_sse">format_sse</a><a href="#functions-parse_cookies">parse_cookies</a><a href="#functions-find_header_end">find_header_end</a><a href="#functions-parse_request">parse_request</a><a href="#functions-decode_chunked">decode_chunked</a><a href="#functions-read_request">read_request</a><a href="#functions-format_response">format_response</a><a href="#functions-write_response">write_response</a><a href="#functions-wants_keep_alive">wants_keep_alive</a><a href="#functions-format_request">format_request</a><a href="#functions-parse_response">parse_response</a><a href="#functions-close_tcp_err">close_tcp_err</a><a href="#functions-do_request">do_request</a><a href="#functions-get">get</a><a href="#functions-post">post</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-status_code_bounds">status_code_bounds</a><a href="#laws-success_status_range">success_status_range</a><a href="#laws-success_implies_valid_status">success_implies_valid_status</a><a href="#laws-safe_methods_readonly">safe_methods_readonly</a><a href="#laws-status_text_standard">status_text_standard</a><a href="#laws-status_invalid_lt_100">status_invalid_lt_100</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

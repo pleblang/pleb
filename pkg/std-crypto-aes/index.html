@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/crypto/aes — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable active" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/crypto/aes</h1><span class="badge badge-law">✓ 4 Lean-replayed laws</span></div><p style="color:var(--muted)">FIPS 197 AES-128 / AES-256 block cipher and NIST SP 800-38D AES-GCM AEAD.</p><p>LLM compact spec: <a href="../../llm/pkg/std-crypto-aes.md">/llm/pkg/std-crypto-aes.md</a></p><h2 id="functions">Functions (15)</h2><div class="decl searchable" id="functions-aes_rounds" data-search="aes_rounds func aes_rounds(key_len: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>aes_rounds</strong></div><span class="decl-line">line 8</span></div><p style="margin:6px 0 8px">Pure helper: returns AES round count (10 for 16-byte key, 14 for 32-byte key, 0 if invalid).</p><pre><code>func aes_rounds(key_len: int) int</code></pre></div><div class="decl searchable" id="functions-valid_gcm_nonce" data-search="valid_gcm_nonce func valid_gcm_nonce(nonce_len: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>valid_gcm_nonce</strong></div><span class="decl-line">line 15</span></div><p style="margin:6px 0 8px">Pure helper: validates standard 96-bit (12-byte) AES-GCM nonce length.</p><pre><code>func valid_gcm_nonce(nonce_len: int) bool</code></pre></div><div class="decl searchable" id="functions-gcm_sealed_len" data-search="gcm_sealed_len func gcm_sealed_len(plain_len: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gcm_sealed_len</strong></div><span class="decl-line">line 20</span></div><p style="margin:6px 0 8px">Pure helper: AES-GCM ciphertext length = plaintext_len + 16-byte auth tag.</p><pre><code>func gcm_sealed_len(plain_len: int) int</code></pre></div><div class="decl searchable" id="functions-sbox_table" data-search="sbox_table func sbox_table() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>sbox_table</strong></div><span class="decl-line">line 24</span></div><pre><code>func sbox_table() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-xtime" data-search="xtime func xtime(a: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>xtime</strong></div><span class="decl-line">line 61</span></div><pre><code>func xtime(a: int) int</code></pre></div><div class="decl searchable" id="functions-expand_key" data-search="expand_key func expand_key(key: &amp;list&lt;byte&gt;, sbox: &amp;list&lt;int&gt;) (list&lt;int&gt;, int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>expand_key</strong></div><span class="decl-line">line 67</span></div><pre><code>func expand_key(key: &amp;list&lt;byte&gt;, sbox: &amp;list&lt;int&gt;) (list&lt;int&gt;, int, err)</code></pre></div><div class="decl searchable" id="functions-encrypt_block_raw" data-search="encrypt_block_raw func encrypt_block_raw(sbox: &amp;list&lt;int&gt;, rk: &amp;list&lt;int&gt;, nr: int, inp: &amp;list&lt;int&gt;) list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>encrypt_block_raw</strong></div><span class="decl-line">line 116</span></div><pre><code>func encrypt_block_raw(sbox: &amp;list&lt;int&gt;, rk: &amp;list&lt;int&gt;, nr: int, inp: &amp;list&lt;int&gt;) list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-encrypt_block" data-search="encrypt_block func encrypt_block(key: &amp;list&lt;byte&gt;, block: &amp;list&lt;byte&gt;) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>encrypt_block</strong></div><span class="decl-line">line 172</span></div><p style="margin:6px 0 8px">Encrypts a single 16-byte block with AES-128 (16-byte key) or AES-256 (32-byte key).</p><pre><code>func encrypt_block(key: &amp;list&lt;byte&gt;, block: &amp;list&lt;byte&gt;) (list&lt;byte&gt;, err)</code></pre></div><div class="decl searchable" id="functions-gf128_mul" data-search="gf128_mul func gf128_mul(x: list&lt;int&gt;, y: &amp;list&lt;int&gt;) list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gf128_mul</strong></div><span class="decl-line">line 187</span></div><p style="margin:6px 0 8px">GF(2^128) multiplication X * Y in NIST SP 800-38D representation (polynomial R = 0xE1 &lt;&lt; 120).
+Operates over 4 big-endian unsigned 32-bit words.</p><pre><code>func gf128_mul(x: list&lt;int&gt;, y: &amp;list&lt;int&gt;) list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-block_to_words" data-search="block_to_words func block_to_words(b: &amp;list&lt;int&gt;) list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>block_to_words</strong></div><span class="decl-line">line 219</span></div><pre><code>func block_to_words(b: &amp;list&lt;int&gt;) list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-ghash_update" data-search="ghash_update func ghash_update(state: list&lt;int&gt;, h_words: &amp;list&lt;int&gt;, data: &amp;list&lt;byte&gt;) list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>ghash_update</strong></div><span class="decl-line">line 229</span></div><pre><code>func ghash_update(state: list&lt;int&gt;, h_words: &amp;list&lt;int&gt;, data: &amp;list&lt;byte&gt;) list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-gcm_ctr_xor" data-search="gcm_ctr_xor func gcm_ctr_xor( sbox:  &amp;list&lt;int&gt;, rk:    &amp;list&lt;int&gt;, nr:    int, nonce: &amp;list&lt;byte&gt;, data:  &amp;list&lt;byte&gt; ) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gcm_ctr_xor</strong></div><span class="decl-line">line 253</span></div><pre><code>func gcm_ctr_xor( sbox:  &amp;list&lt;int&gt;, rk:    &amp;list&lt;int&gt;, nr:    int, nonce: &amp;list&lt;byte&gt;, data:  &amp;list&lt;byte&gt; ) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-gcm_tag" data-search="gcm_tag func gcm_tag( sbox:  &amp;list&lt;int&gt;, rk:    &amp;list&lt;int&gt;, nr:    int, nonce: &amp;list&lt;byte&gt;, aad:   &amp;list&lt;byte&gt;, ct:    &amp;list&lt;byte&gt; ) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gcm_tag</strong></div><span class="decl-line">line 282</span></div><pre><code>func gcm_tag( sbox:  &amp;list&lt;int&gt;, rk:    &amp;list&lt;int&gt;, nr:    int, nonce: &amp;list&lt;byte&gt;, aad:   &amp;list&lt;byte&gt;, ct:    &amp;list&lt;byte&gt; ) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-gcm_seal" data-search="gcm_seal func gcm_seal( key:       &amp;list&lt;byte&gt;, nonce:     &amp;list&lt;byte&gt;, plaintext: &amp;list&lt;byte&gt;, aad:       &amp;list&lt;byte&gt; ) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gcm_seal</strong></div><span class="decl-line">line 319</span></div><p style="margin:6px 0 8px">Encrypts and authenticates plaintext using AES-GCM (16 or 32-byte key, 12-byte nonce).
+Returns ciphertext || 16-byte authentication tag.</p><pre><code>func gcm_seal( key:       &amp;list&lt;byte&gt;, nonce:     &amp;list&lt;byte&gt;, plaintext: &amp;list&lt;byte&gt;, aad:       &amp;list&lt;byte&gt; ) (list&lt;byte&gt;, err)</code></pre></div><div class="decl searchable" id="functions-gcm_open" data-search="gcm_open func gcm_open( key:        &amp;list&lt;byte&gt;, nonce:      &amp;list&lt;byte&gt;, ciphertext: &amp;list&lt;byte&gt;, aad:        &amp;list&lt;byte&gt; ) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>gcm_open</strong></div><span class="decl-line">line 337</span></div><p style="margin:6px 0 8px">Verifies the 16-byte authentication tag and decrypts AES-GCM ciphertext || tag.</p><pre><code>func gcm_open( key:        &amp;list&lt;byte&gt;, nonce:      &amp;list&lt;byte&gt;, ciphertext: &amp;list&lt;byte&gt;, aad:        &amp;list&lt;byte&gt; ) (list&lt;byte&gt;, err)</code></pre></div><h2 id="laws">Verified Laws (4)</h2><div class="decl searchable" id="laws-aes_key_rounds" data-search="aes_key_rounds law aes_key_rounds {
+    aes_rounds(16) == 10 &amp;&amp; aes_rounds(32) == 14 &amp;&amp; aes_rounds(0) == 0 &amp;&amp; aes_rounds(24) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>aes_key_rounds</strong></div><span class="decl-line">line 360</span></div><pre><code>law aes_key_rounds {
+    aes_rounds(16) == 10 &amp;&amp; aes_rounds(32) == 14 &amp;&amp; aes_rounds(0) == 0 &amp;&amp; aes_rounds(24) == 0
+}</code></pre></div><div class="decl searchable" id="laws-aes_gcm_nonce_12_only" data-search="aes_gcm_nonce_12_only law aes_gcm_nonce_12_only {
+    valid_gcm_nonce(12) &amp;&amp; !valid_gcm_nonce(0) &amp;&amp; !valid_gcm_nonce(16)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>aes_gcm_nonce_12_only</strong></div><span class="decl-line">line 367</span></div><pre><code>law aes_gcm_nonce_12_only {
+    valid_gcm_nonce(12) &amp;&amp; !valid_gcm_nonce(0) &amp;&amp; !valid_gcm_nonce(16)
+}</code></pre></div><div class="decl searchable" id="laws-aes_gcm_tag_overhead" data-search="aes_gcm_tag_overhead law aes_gcm_tag_overhead {
+    for n: int: gcm_sealed_len(n) == n + 16
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>aes_gcm_tag_overhead</strong></div><span class="decl-line">line 374</span></div><pre><code>law aes_gcm_tag_overhead {
+    for n: int: gcm_sealed_len(n) == n + 16
+}</code></pre></div><div class="decl searchable" id="laws-aes_invalid_key_zero_rounds" data-search="aes_invalid_key_zero_rounds law aes_invalid_key_zero_rounds {
+    for k: int: if k != 16 { if k != 32 { aes_rounds(k) == 0 } else { true } } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>aes_invalid_key_zero_rounds</strong></div><span class="decl-line">line 381</span></div><pre><code>law aes_invalid_key_zero_rounds {
+    for k: int: if k != 16 { if k != 32 { aes_rounds(k) == 0 } else { true } } else { true }
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Functions</h4><a href="#functions-aes_rounds">aes_rounds</a><a href="#functions-valid_gcm_nonce">valid_gcm_nonce</a><a href="#functions-gcm_sealed_len">gcm_sealed_len</a><a href="#functions-sbox_table">sbox_table</a><a href="#functions-xtime">xtime</a><a href="#functions-expand_key">expand_key</a><a href="#functions-encrypt_block_raw">encrypt_block_raw</a><a href="#functions-encrypt_block">encrypt_block</a><a href="#functions-gf128_mul">gf128_mul</a><a href="#functions-block_to_words">block_to_words</a><a href="#functions-ghash_update">ghash_update</a><a href="#functions-gcm_ctr_xor">gcm_ctr_xor</a><a href="#functions-gcm_tag">gcm_tag</a><a href="#functions-gcm_seal">gcm_seal</a><a href="#functions-gcm_open">gcm_open</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-aes_key_rounds">aes_key_rounds</a><a href="#laws-aes_gcm_nonce_12_only">aes_gcm_nonce_12_only</a><a href="#laws-aes_gcm_tag_overhead">aes_gcm_tag_overhead</a><a href="#laws-aes_invalid_key_zero_rounds">aes_invalid_key_zero_rounds</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

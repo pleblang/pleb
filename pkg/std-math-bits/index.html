@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/math/bits — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable active" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/math/bits</h1><span class="badge badge-law">✓ 10 Lean-replayed laws</span></div><p style="color:var(--muted)">Bitwise operations, fixed-width masking, rotations, and bit counting.</p><p>LLM compact spec: <a href="../../llm/pkg/std-math-bits.md">/llm/pkg/std-math-bits.md</a></p><h2 id="functions">Functions (30)</h2><div class="decl searchable" id="functions-byte_to_int" data-search="byte_to_int func byte_to_int(b: byte) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>byte_to_int</strong></div><span class="decl-line">line 6</span></div><p style="margin:6px 0 8px">Converts a byte to an integer in 0..255.</p><pre><code>func byte_to_int(b: byte) int</code></pre></div><div class="decl searchable" id="functions-low_byte" data-search="low_byte func low_byte(v: int) byte"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>low_byte</strong></div><span class="decl-line">line 9</span></div><p style="margin:6px 0 8px">Extracts the low 8 bits of v as a byte.</p><pre><code>func low_byte(v: int) byte</code></pre></div><div class="decl searchable" id="functions-bit_and" data-search="bit_and func bit_and(a: int, b: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>bit_and</strong></div><span class="decl-line">line 12</span></div><p style="margin:6px 0 8px">Bitwise AND of two integers (64-bit machine word).</p><pre><code>func bit_and(a: int, b: int) int</code></pre></div><div class="decl searchable" id="functions-bit_or" data-search="bit_or func bit_or(a: int, b: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>bit_or</strong></div><span class="decl-line">line 15</span></div><p style="margin:6px 0 8px">Bitwise OR of two integers (64-bit machine word).</p><pre><code>func bit_or(a: int, b: int) int</code></pre></div><div class="decl searchable" id="functions-bit_xor" data-search="bit_xor func bit_xor(a: int, b: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>bit_xor</strong></div><span class="decl-line">line 18</span></div><p style="margin:6px 0 8px">Bitwise XOR of two integers (64-bit machine word).</p><pre><code>func bit_xor(a: int, b: int) int</code></pre></div><div class="decl searchable" id="functions-shl" data-search="shl func shl(a: int, shift: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>shl</strong></div><span class="decl-line">line 21</span></div><p style="margin:6px 0 8px">Logical left shift of a by shift bits.</p><pre><code>func shl(a: int, shift: int) int</code></pre></div><div class="decl searchable" id="functions-shr" data-search="shr func shr(a: int, shift: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>shr</strong></div><span class="decl-line">line 24</span></div><p style="margin:6px 0 8px">Logical right shift of a by shift bits.</p><pre><code>func shr(a: int, shift: int) int</code></pre></div><div class="decl searchable" id="functions-mask8" data-search="mask8 func mask8(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>mask8</strong></div><span class="decl-line">line 27</span></div><p style="margin:6px 0 8px">Masks v to an unsigned 8-bit integer (0..255).</p><pre><code>func mask8(v: int) int</code></pre></div><div class="decl searchable" id="functions-mask16" data-search="mask16 func mask16(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>mask16</strong></div><span class="decl-line">line 30</span></div><p style="margin:6px 0 8px">Masks v to an unsigned 16-bit integer (0..65535).</p><pre><code>func mask16(v: int) int</code></pre></div><div class="decl searchable" id="functions-mask32" data-search="mask32 func mask32(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>mask32</strong></div><span class="decl-line">line 33</span></div><p style="margin:6px 0 8px">Masks v to an unsigned 32-bit integer (0..4294967295).</p><pre><code>func mask32(v: int) int</code></pre></div><div class="decl searchable" id="functions-not32" data-search="not32 func not32(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>not32</strong></div><span class="decl-line">line 36</span></div><p style="margin:6px 0 8px">Bitwise NOT of an unsigned 32-bit value.</p><pre><code>func not32(v: int) int</code></pre></div><div class="decl searchable" id="functions-rot32_norm" data-search="rot32_norm func rot32_norm(k: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rot32_norm</strong></div><span class="decl-line">line 39</span></div><p style="margin:6px 0 8px">Pure helper: reduces a 32-bit rotation count into 0..31.</p><pre><code>func rot32_norm(k: int) int</code></pre></div><div class="decl searchable" id="functions-rot64_norm" data-search="rot64_norm func rot64_norm(k: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rot64_norm</strong></div><span class="decl-line">line 46</span></div><p style="margin:6px 0 8px">Pure helper: reduces a 64-bit rotation count into 0..63.</p><pre><code>func rot64_norm(k: int) int</code></pre></div><div class="decl searchable" id="functions-wrap8" data-search="wrap8 func wrap8(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>wrap8</strong></div><span class="decl-line">line 53</span></div><p style="margin:6px 0 8px">Pure helper: wraps an integer into unsigned 8-bit arithmetic mod 256.</p><pre><code>func wrap8(v: int) int</code></pre></div><div class="decl searchable" id="functions-wrap16" data-search="wrap16 func wrap16(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>wrap16</strong></div><span class="decl-line">line 60</span></div><p style="margin:6px 0 8px">Pure helper: wraps an integer into unsigned 16-bit arithmetic mod 65536.</p><pre><code>func wrap16(v: int) int</code></pre></div><div class="decl searchable" id="functions-wrap32" data-search="wrap32 func wrap32(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>wrap32</strong></div><span class="decl-line">line 67</span></div><p style="margin:6px 0 8px">Pure helper: wraps an integer into unsigned 32-bit arithmetic mod 2^32.</p><pre><code>func wrap32(v: int) int</code></pre></div><div class="decl searchable" id="functions-pack_u16_be" data-search="pack_u16_be func pack_u16_be(b0: int, b1: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>pack_u16_be</strong></div><span class="decl-line">line 74</span></div><p style="margin:6px 0 8px">Pure helper: 2-byte big-endian pack/unpack.</p><pre><code>func pack_u16_be(b0: int, b1: int) int</code></pre></div><div class="decl searchable" id="functions-u16_hi" data-search="u16_hi func u16_hi(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>u16_hi</strong></div><span class="decl-line">line 75</span></div><pre><code>func u16_hi(v: int) int</code></pre></div><div class="decl searchable" id="functions-u16_lo" data-search="u16_lo func u16_lo(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>u16_lo</strong></div><span class="decl-line">line 76</span></div><pre><code>func u16_lo(v: int) int</code></pre></div><div class="decl searchable" id="functions-swap16_val" data-search="swap16_val func swap16_val(v: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>swap16_val</strong></div><span class="decl-line">line 79</span></div><p style="margin:6px 0 8px">Pure helper: 1-byte swap identity for 16-bit values.</p><pre><code>func swap16_val(v: int) int</code></pre></div><div class="decl searchable" id="functions-rotl32" data-search="rotl32 func rotl32(x: int, k: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rotl32</strong></div><span class="decl-line">line 84</span></div><p style="margin:6px 0 8px">Rotates unsigned 32-bit value x left by k bits.</p><pre><code>func rotl32(x: int, k: int) int</code></pre></div><div class="decl searchable" id="functions-rotr32" data-search="rotr32 func rotr32(x: int, k: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rotr32</strong></div><span class="decl-line">line 94</span></div><p style="margin:6px 0 8px">Rotates unsigned 32-bit value x right by k bits.</p><pre><code>func rotr32(x: int, k: int) int</code></pre></div><div class="decl searchable" id="functions-rotl64" data-search="rotl64 func rotl64(x: int, k: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rotl64</strong></div><span class="decl-line">line 104</span></div><p style="margin:6px 0 8px">Rotates 64-bit word x left by k bits (raw 64-bit bit pattern).</p><pre><code>func rotl64(x: int, k: int) int</code></pre></div><div class="decl searchable" id="functions-rotr64" data-search="rotr64 func rotr64(x: int, k: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rotr64</strong></div><span class="decl-line">line 111</span></div><p style="margin:6px 0 8px">Rotates 64-bit word x right by k bits (raw 64-bit bit pattern).</p><pre><code>func rotr64(x: int, k: int) int</code></pre></div><div class="decl searchable" id="functions-ones_count32" data-search="ones_count32 func ones_count32(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>ones_count32</strong></div><span class="decl-line">line 118</span></div><p style="margin:6px 0 8px">Returns the number of 1 bits in the low 32 bits of x.</p><pre><code>func ones_count32(x: int) int</code></pre></div><div class="decl searchable" id="functions-leading_zeros32" data-search="leading_zeros32 func leading_zeros32(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>leading_zeros32</strong></div><span class="decl-line">line 128</span></div><p style="margin:6px 0 8px">Returns the number of leading zero bits in the low 32 bits of x (0..32).</p><pre><code>func leading_zeros32(x: int) int</code></pre></div><div class="decl searchable" id="functions-trailing_zeros32" data-search="trailing_zeros32 func trailing_zeros32(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>trailing_zeros32</strong></div><span class="decl-line">line 140</span></div><p style="margin:6px 0 8px">Returns the number of trailing zero bits in the low 32 bits of x (0..32).</p><pre><code>func trailing_zeros32(x: int) int</code></pre></div><div class="decl searchable" id="functions-len32" data-search="len32 func len32(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>len32</strong></div><span class="decl-line">line 152</span></div><p style="margin:6px 0 8px">Returns the minimum number of bits needed to represent non-negative 32-bit x.</p><pre><code>func len32(x: int) int</code></pre></div><div class="decl searchable" id="functions-reverse_bytes32" data-search="reverse_bytes32 func reverse_bytes32(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>reverse_bytes32</strong></div><span class="decl-line">line 157</span></div><p style="margin:6px 0 8px">Reverses the byte order of an unsigned 32-bit value.</p><pre><code>func reverse_bytes32(x: int) int</code></pre></div><div class="decl searchable" id="functions-reverse_bytes64" data-search="reverse_bytes64 func reverse_bytes64(x: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>reverse_bytes64</strong></div><span class="decl-line">line 167</span></div><p style="margin:6px 0 8px">Reverses the byte order of a 64-bit word.</p><pre><code>func reverse_bytes64(x: int) int</code></pre></div><h2 id="laws">Verified Laws (10)</h2><div class="decl searchable" id="laws-rot32_norm_bounds" data-search="rot32_norm_bounds law rot32_norm_bounds {
+    rot32_norm(0) == 0 &amp;&amp; rot32_norm(1) == 1 &amp;&amp; rot32_norm(31) == 31 &amp;&amp;
+            rot32_norm(32) == 0 &amp;&amp; rot32_norm(-1) == 31 &amp;&amp; rot32_norm(-32) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>rot32_norm_bounds</strong></div><span class="decl-line">line 173</span></div><pre><code>law rot32_norm_bounds {
+    rot32_norm(0) == 0 &amp;&amp; rot32_norm(1) == 1 &amp;&amp; rot32_norm(31) == 31 &amp;&amp;
+            rot32_norm(32) == 0 &amp;&amp; rot32_norm(-1) == 31 &amp;&amp; rot32_norm(-32) == 0
+}</code></pre></div><div class="decl searchable" id="laws-rot32_norm_nonneg_case" data-search="rot32_norm_nonneg_case law rot32_norm_nonneg_case {
+    for k: int: if k % 32 &gt;= 0 { rot32_norm(k) == k % 32 } else { rot32_norm(k) == k % 32 + 32 }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>rot32_norm_nonneg_case</strong></div><span class="decl-line">line 181</span></div><pre><code>law rot32_norm_nonneg_case {
+    for k: int: if k % 32 &gt;= 0 { rot32_norm(k) == k % 32 } else { rot32_norm(k) == k % 32 + 32 }
+}</code></pre></div><div class="decl searchable" id="laws-rot64_norm_cases" data-search="rot64_norm_cases law rot64_norm_cases {
+    for k: int: if k % 64 &gt;= 0 { rot64_norm(k) == k % 64 } else { rot64_norm(k) == k % 64 + 64 }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>rot64_norm_cases</strong></div><span class="decl-line">line 193</span></div><pre><code>law rot64_norm_cases {
+    for k: int: if k % 64 &gt;= 0 { rot64_norm(k) == k % 64 } else { rot64_norm(k) == k % 64 + 64 }
+}</code></pre></div><div class="decl searchable" id="laws-wrap8_cases" data-search="wrap8_cases law wrap8_cases {
+    for v: int: if v % 256 &gt;= 0 { wrap8(v) == v % 256 } else { wrap8(v) == v % 256 + 256 }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>wrap8_cases</strong></div><span class="decl-line">line 205</span></div><pre><code>law wrap8_cases {
+    for v: int: if v % 256 &gt;= 0 { wrap8(v) == v % 256 } else { wrap8(v) == v % 256 + 256 }
+}</code></pre></div><div class="decl searchable" id="laws-wrap8_boundary_samples" data-search="wrap8_boundary_samples law wrap8_boundary_samples {
+    wrap8(0) == 0 &amp;&amp; wrap8(255) == 255 &amp;&amp; wrap8(256) == 0 &amp;&amp; wrap8(-1) == 255
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>wrap8_boundary_samples</strong></div><span class="decl-line">line 217</span></div><pre><code>law wrap8_boundary_samples {
+    wrap8(0) == 0 &amp;&amp; wrap8(255) == 255 &amp;&amp; wrap8(256) == 0 &amp;&amp; wrap8(-1) == 255
+}</code></pre></div><div class="decl searchable" id="laws-wrap16_cases" data-search="wrap16_cases law wrap16_cases {
+    for v: int: if v % 65536 &gt;= 0 { wrap16(v) == v % 65536 } else { wrap16(v) == v % 65536 + 65536 }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>wrap16_cases</strong></div><span class="decl-line">line 224</span></div><pre><code>law wrap16_cases {
+    for v: int: if v % 65536 &gt;= 0 { wrap16(v) == v % 65536 } else { wrap16(v) == v % 65536 + 65536 }
+}</code></pre></div><div class="decl searchable" id="laws-wrap32_cases" data-search="wrap32_cases law wrap32_cases {
+    for v: int: if v % 4294967296 &gt;= 0 { wrap32(v) == v % 4294967296 } else {
+        wrap32(v) ==
+                v % 4294967296 + 4294967296
+    }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>wrap32_cases</strong></div><span class="decl-line">line 236</span></div><pre><code>law wrap32_cases {
+    for v: int: if v % 4294967296 &gt;= 0 { wrap32(v) == v % 4294967296 } else {
+        wrap32(v) ==
+                v % 4294967296 + 4294967296
+    }
+}</code></pre></div><div class="decl searchable" id="laws-pack_u16_be_samples" data-search="pack_u16_be_samples law pack_u16_be_samples {
+    u16_hi(pack_u16_be(0, 0)) == 0 &amp;&amp; u16_lo(pack_u16_be(0, 0)) == 0 &amp;&amp;
+            u16_hi(pack_u16_be(18, 52)) == 18 &amp;&amp; u16_lo(pack_u16_be(18, 52)) == 52 &amp;&amp;
+            u16_hi(pack_u16_be(255, 255)) == 255 &amp;&amp; u16_lo(pack_u16_be(255, 255)) == 255
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>pack_u16_be_samples</strong></div><span class="decl-line">line 251</span></div><pre><code>law pack_u16_be_samples {
+    u16_hi(pack_u16_be(0, 0)) == 0 &amp;&amp; u16_lo(pack_u16_be(0, 0)) == 0 &amp;&amp;
+            u16_hi(pack_u16_be(18, 52)) == 18 &amp;&amp; u16_lo(pack_u16_be(18, 52)) == 52 &amp;&amp;
+            u16_hi(pack_u16_be(255, 255)) == 255 &amp;&amp; u16_lo(pack_u16_be(255, 255)) == 255
+}</code></pre></div><div class="decl searchable" id="laws-swap16_samples" data-search="swap16_samples law swap16_samples {
+    swap16_val(swap16_val(4660)) == 4660 &amp;&amp; swap16_val(256) == 1 &amp;&amp; swap16_val(1) == 256
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>swap16_samples</strong></div><span class="decl-line">line 260</span></div><pre><code>law swap16_samples {
+    swap16_val(swap16_val(4660)) == 4660 &amp;&amp; swap16_val(256) == 1 &amp;&amp; swap16_val(1) == 256
+}</code></pre></div><div class="decl searchable" id="laws-rot32_norm_zero_and_period" data-search="rot32_norm_zero_and_period law rot32_norm_zero_and_period {
+    rot32_norm(0) == 0 &amp;&amp; rot32_norm(32) == 0 &amp;&amp; rot32_norm(-1) == 31
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>rot32_norm_zero_and_period</strong></div><span class="decl-line">line 267</span></div><pre><code>law rot32_norm_zero_and_period {
+    rot32_norm(0) == 0 &amp;&amp; rot32_norm(32) == 0 &amp;&amp; rot32_norm(-1) == 31
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Functions</h4><a href="#functions-byte_to_int">byte_to_int</a><a href="#functions-low_byte">low_byte</a><a href="#functions-bit_and">bit_and</a><a href="#functions-bit_or">bit_or</a><a href="#functions-bit_xor">bit_xor</a><a href="#functions-shl">shl</a><a href="#functions-shr">shr</a><a href="#functions-mask8">mask8</a><a href="#functions-mask16">mask16</a><a href="#functions-mask32">mask32</a><a href="#functions-not32">not32</a><a href="#functions-rot32_norm">rot32_norm</a><a href="#functions-rot64_norm">rot64_norm</a><a href="#functions-wrap8">wrap8</a><a href="#functions-wrap16">wrap16</a><a href="#functions-wrap32">wrap32</a><a href="#functions-pack_u16_be">pack_u16_be</a><a href="#functions-u16_hi">u16_hi</a><a href="#functions-u16_lo">u16_lo</a><a href="#functions-swap16_val">swap16_val</a><a href="#functions-rotl32">rotl32</a><a href="#functions-rotr32">rotr32</a><a href="#functions-rotl64">rotl64</a><a href="#functions-rotr64">rotr64</a><a href="#functions-ones_count32">ones_count32</a><a href="#functions-leading_zeros32">leading_zeros32</a><a href="#functions-trailing_zeros32">trailing_zeros32</a><a href="#functions-len32">len32</a><a href="#functions-reverse_bytes32">reverse_bytes32</a><a href="#functions-reverse_bytes64">reverse_bytes64</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-rot32_norm_bounds">rot32_norm_bounds</a><a href="#laws-rot32_norm_nonneg_case">rot32_norm_nonneg_case</a><a href="#laws-rot64_norm_cases">rot64_norm_cases</a><a href="#laws-wrap8_cases">wrap8_cases</a><a href="#laws-wrap8_boundary_samples">wrap8_boundary_samples</a><a href="#laws-wrap16_cases">wrap16_cases</a><a href="#laws-wrap32_cases">wrap32_cases</a><a href="#laws-pack_u16_be_samples">pack_u16_be_samples</a><a href="#laws-swap16_samples">swap16_samples</a><a href="#laws-rot32_norm_zero_and_period">rot32_norm_zero_and_period</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

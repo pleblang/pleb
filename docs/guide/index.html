@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Language Guide — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html" style="color:#fff;font-weight:600">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="container"><h1>Pleb</h1>
+<p>Safe by ownership, simple by design, and proved by law.</p>
+<p>Pleb is a self-hosted, general-purpose compiled programming language. It gives you:</p>
+<ul>
+<li><strong>Ownership and borrowing</strong> backed by copy-on-write value semantics and Lean-verified storage invariants (with <code>-O2</code> ownership-driven RC and <code>unique()</code> elision).</li>
+<li><strong>A single total error channel (S4):</strong> every fallible function returns <code>(value, err)</code> or <code>err</code>. No exceptions, no panics on OS/parse errors, no hidden control flow.</li>
+<li><strong>Machine-checked laws and proofs:</strong> declare invariants directly in <code>.pleb</code> source, checked by Pleb&#x27;s decidable kernel and replayable in <strong>Lean <code>4.34.0</code></strong>.</li>
+<li><strong>One canonical format (S7):</strong> <code>pleb fmt</code> is deterministic, total, and confluent.</li>
+<li><strong>Zero-dependency standard library &amp; toolchain:</strong> 56 bundled <code>std/*</code> modules with <strong>310+ Lean-replayed laws</strong>, native x86-64/AArch64 binaries, <code>&lt; 50 ms</code> incremental builds, and built-in <code>pleb get</code> / <code>pleb mod</code> package management.</li>
+</ul>
+<pre><code class="lang-pleb">import std/io
+
+func main() err {
+    name, problem := io::input()
+    if problem != noerr {
+        return error(&quot;input failed: %s&quot;, problem.to_str())
+    }
+    return io::print(&quot;hello, &quot; + name)
+}</code></pre>
+<h2 id="the-philosophy">The philosophy</h2>
+<p>1. <strong>The compiler is your enemy, and your best friend.</strong> It rejects aliasing bugs, unchecked errors, division by possibly zero divisors, and unproved laws — and emits an exact code (<code>E001</code>–<code>E306</code>, <code>W101</code>–<code>W105</code>), span, and actionable fix.</p>
+<p>2. <strong>Errors are values.</strong> Every fallible function returns <code>err</code> as its final return value. The caller must compare <code>e</code> against <code>noerr</code> or return it in the same block (<code>E005</code>).</p>
+<p>3. <strong>Code proves what it claims.</strong> Loop-free core logic can declare <code>law</code> / <code>proof</code> blocks checked structurally by the compiler and replayable in Lean <code>4.34.0</code> using only <code>[propext, Classical.choice, Quot.sound]</code>.</p>
+<p>4. <strong>One way to write code.</strong> <code>pleb fmt</code> is deterministic and confluent. Style arguments end at the formatter.</p>
+<p>5. <strong>Batteries-included, law-verified standard library.</strong> <code>std/*</code> ships 56 bundled modules (I/O, OS, networking, HTTP/1.1, TLS 1.3, modern cryptography, compression, archives, linear-time regex, PNG, and native windowing) with zero external toolchain dependencies.</p>
+<h2 id="hello-world">Hello, world</h2>
+<pre><code class="lang-pleb">import std/io
+
+func main() err {
+    return io::print(&quot;hello, world&quot;)
+}</code></pre>
+<p>Compile and run:</p>
+<pre><code>$ pleb build main.pleb -o hello
+$ ./hello
+hello, world</code></pre>
+<h2 id="types">Types</h2>
+<p>Pleb is statically typed. Every value has a concrete type known at compile time.</p>
+<h3 id="primitives">Primitives</h3>
+<table><thead><tr><th>Type</th><th>Description</th><th>Example</th></tr></thead><tbody>
+<tr><td><code>int</code></td><td>arbitrary-precision signed integer (inline i64 fast path + exact bignum promotion on overflow)</td><td><code>42</code>, <code>-1</code>, <code>0xff</code></td></tr>
+<tr><td><code>float</code></td><td>IEEE 754 double-precision floating point</td><td><code>3.14</code>, <code>1e10</code></td></tr>
+<tr><td><code>bool</code></td><td>boolean truth value</td><td><code>true</code>, <code>false</code></td></tr>
+<tr><td><code>byte</code></td><td>unsigned 8-bit integer</td><td><code>0x00</code>, <code>0xff</code></td></tr>
+<tr><td><code>str</code></td><td>immutable UTF-8 text (escapes <code>\&quot;</code> and <code>\\</code> only)</td><td><code>&quot;hi&quot;</code>, <code>&quot;a\\b&quot;</code></td></tr>
+<tr><td><code>err</code></td><td>total error channel value</td><td><code>noerr</code>, <code>error(&quot;x&quot;)</code></td></tr>
+</tbody></table>
+<h3 id="compound-types">Compound types</h3>
+<p>Tuples, <code>struct</code> products, and <code>choice</code> sum types are first-class and exportable across modules:</p>
+<pre><code class="lang-pleb">type Point = (int, int)
+
+struct User {
+    name: str,
+    age:  int,
+}
+
+choice Shape {
+    circle(int),
+    rect(int, int),
+}
+
+func area(s: Shape) int {
+    return case s {
+        circle(r)  =&gt; r * r * 314 / 100,
+        rect(w, h) =&gt; w * h,
+    }
+}</code></pre>
+<h3 id="built-in-containers">Built-in containers</h3>
+<p>Pleb has no user generics. The type system provides built-in concrete containers:</p>
+<pre><code class="lang-pleb">func container_demo() int {
+    xs: list&lt;int&gt; = [1, 2, 3]
+    m := map&lt;str, int&gt;{&quot;a&quot;: 1, &quot;b&quot;: 2}
+    found := m.get(&quot;a&quot;)
+    val := if found.is_some { found.value } else { 0 }
+    return xs.len() + val
+}</code></pre>
+<ul>
+<li><code>list&lt;T&gt;</code> — dynamically grown value-semantic array (<code>push</code>, <code>pop</code>, <code>len</code>, <code>get</code>, <code>slice</code>, <code>clone</code>).</li>
+<li><code>map&lt;K, V&gt;</code> — $O(1)$ open-addressed hash table (<code>put</code>, <code>get</code>, <code>delete</code>, <code>keys</code>, <code>len</code>).</li>
+<li><code>opt&lt;T&gt;</code> — optional value (<code>opt.none</code>, <code>opt.some(v)</code>, <code>.is_some</code>, <code>.value</code>).</li>
+<li><code>channel&lt;T&gt;</code> / <code>handle&lt;T&gt;</code> — typed message-passing channels and thread join handles (<code>std/sync</code>).</li>
+</ul>
+<h2 id="ownership-and-borrowing">Ownership and borrowing</h2>
+<p>Every variable owns its value uniquely at the source level, backed by copy-on-write reference-counted storage with compile-time borrow checking (proved sound in Lean <code>S1Composition.lean</code>) and <code>-O2</code> ownership-driven RC/<code>unique()</code> elision when values are provably unaliased.</p>
+<h3 id="move-by-default-and-explicit-clone">Move by default and explicit <code>.clone()</code></h3>
+<pre><code class="lang-pleb">import std/io
+
+func move_demo() err {
+    x := &quot;hello&quot;
+    y := x.clone()
+    z := x
+    # x is now moved (using x here raises E038)
+    return io::print(y + &quot; &quot; + z)
+}</code></pre>
+<h3 id="borrowing-t-and-mut-t">Borrowing (<code>&amp;T</code> and <code>&amp;mut T</code>)</h3>
+<p>1. At any point, a value has either a unique owner, <strong>one</strong> <code>&amp;mut</code> borrow, or <strong>any number</strong> of <code>&amp;</code> borrows.</p>
+<p>2. References cannot be stored in structs (<code>E033</code>) or returned from functions (<code>E034</code>), so no lifetime annotations exist.</p>
+<p>3. Temporary expressions cannot be borrowed (<code>E035</code>) — bind to a local name first.</p>
+<pre><code class="lang-pleb">struct Counter {
+    count: int,
+}
+
+func peek(c: &amp;Counter) int {
+    return c.count.clone()
+}
+
+func bump(c: &amp;mut Counter) {
+    c.count = c.count + 1
+}
+
+func borrow_demo() int {
+    c := Counter{count: 0}
+    bump(&amp;mut c)
+    return peek(&amp;c)
+}</code></pre>
+<h2 id="total-error-handling-s4">Total error handling (S4)</h2>
+<p>Every fallible function declares <code>err</code> as its final return element. The compiler rejects any path that drops an <code>err</code> without comparing it to <code>noerr</code> or returning it (<code>E005</code>).</p>
+<pre><code class="lang-pleb">func safe_div(a: int, b: int) (int, err) {
+    if b == 0 {
+        return 0, error(&quot;division by zero&quot;)
+    }
+    return a / b, noerr
+}
+
+func run_div(x: int) (int, err) {
+    q, problem := safe_div(x, 2)
+    if problem != noerr { return 0, problem }
+    return q + 1, noerr
+}</code></pre>
+<p>Division and remainder (<code>/</code>, <code>%</code>) on <code>int</code> and <code>byte</code> statically require a nonzero literal or a zero-checked bare local variable (<code>E014</code>).</p>
+<h2 id="control-flow-and-loops">Control flow and loops</h2>
+<p>Pleb has <code>for</code> loops (<code>for init; cond; step</code>, <code>for cond</code>, <code>for</code>, <code>for x in xs</code>, <code>for k, v in m</code>), <code>if</code> / <code>else if</code> / <code>else</code> (usable as an expression when <code>else</code> is present), <code>break</code>, and <code>continue</code>.</p>
+<pre><code class="lang-pleb">func sum_squares(n: int) int {
+    total := 0
+    for i := 0; i &lt; n; i = i + 1 {
+        total = total + i.clone() * i
+    }
+    return total
+}</code></pre>
+<p>Recursion is forbidden (<code>E106</code>): the function call graph is strictly acyclic, guaranteeing decidable termination analysis (S3) and trivial acyclic inlining in <code>-O1</code>/<code>-O2</code>.</p>
+<h2 id="functions-and-non-capturing-lambdas">Functions and non-capturing lambdas</h2>
+<p>Functions are first-class values (<code>func(int) int</code>), and anonymous functions cannot capture outer variables (preventing closure aliasing bugs):</p>
+<pre><code class="lang-pleb">func apply(f: func(int) int, x: int) int {
+    return f(x)
+}
+
+func demo_apply() int {
+    return apply(func(n: int) int { return n * 2 }, 21)
+}</code></pre>
+<h2 id="laws-and-proofs">Laws and proofs</h2>
+<p>Loop-free functions can be paired with <code>law</code> declarations that look like parameterized compile-time tests. When <code>proof { ... }</code> is omitted (or written <code>proof { auto }</code>), Pleb&#x27;s bounded S3 synthesizer expands <code>if</code>/<code>case</code> guards into explicit elementary proof steps checked by Pleb&#x27;s kernel and independently replayed in <strong>Lean <code>4.34.0</code></strong>:</p>
+<pre><code class="lang-pleb">func max_int(a: int, b: int) int {
+    return if a &gt;= b { a } else { b }
+}
+
+law max_int_commutes(a: int, b: int) {
+    max_int(a, b) == max_int(b, a)
+}</code></pre>
+<p>You can still write <code>{ for a: int, b: int: ... }</code> and explicit <code>proof { ... }</code> blocks whenever you want structural <code>induct</code> or lemma reuse:</p>
+<ul>
+<li>Use <code>auto</code> (or omit <code>proof</code>) for direct reduction, <code>if</code>-guard splits, and <code>bool</code>/<code>choice</code> case splits — Lean <code>4.34.0</code> replays the exact synthesized certificate with zero expansion of the trusted kernel.</li>
+<li>Use <code>case &lt;pred&gt; { ... }</code> for boolean/inequality splits and <code>cases &lt;val&gt; { case &lt;ctor&gt; { ... } }</code> or <code>induct &lt;val&gt; { ... }</code> for structural splits over <code>bool</code>, <code>int</code>, <code>list&lt;T&gt;</code>, <code>opt&lt;T&gt;</code>, and <code>choice</code>.</li>
+<li>Functions containing <code>for</code> loops cannot be lawed (<code>E209</code>); factor pure core invariants into loop-free helper functions and prove laws over those helpers.</li>
+<li>Run <code>pleb test</code> to see both <code>PROVED</code> laws and <code>PASS</code>/<code>FAIL</code> runtime <code>test_*</code> functions in one unified summary. See [LAWS.md](LAWS.md) for the full guide.</li>
+</ul>
+<h2 id="concurrency">Concurrency</h2>
+<p>Threads communicate exclusively by moving values over typed <code>sync::channel&lt;T&gt;(cap)</code> buffers, spawned via non-capturing <code>sync::spawn(fn, args...)</code>:</p>
+<pre><code class="lang-pleb">import std/io
+import std/sync
+
+func producer(ch: channel&lt;int&gt;) err {
+    for i := 0; i &lt; 4; i = i + 1 {
+        serr := ch.send(i.clone())
+        if serr != noerr { return serr }
+    }
+    return ch.close()
+}
+
+func main() err {
+    ch := sync::channel&lt;int&gt;(4)
+    h  := sync::spawn(producer, ch.clone())
+    total := 0
+    for i := 0; i &lt; 4; i = i + 1 {
+        v, rerr := ch.recv()
+        if rerr != noerr { return rerr }
+        total = total + v
+    }
+    jerr := h.join()
+    if jerr != noerr { return jerr }
+    return io::print(&quot;total=&quot; + total.to_str())
+}</code></pre>
+<p><code>std/sync</code> also provides channel-backed <code>Semaphore</code>, <code>Mutex</code>, <code>WaitGroup</code>, and <code>Once</code>.</p>
+<h2 id="standard-library-56-bundled-modules">Standard library (56 bundled modules)</h2>
+<p>Pleb ships a zero-dependency standard library organized in three tiers, with <strong>310+ Lean-replayed laws</strong>:</p>
+<ul>
+<li><strong>Tier 1 (Core):</strong> <code>std</code>, <code>std/io</code>, <code>std/process</code>, <code>std/list</code>, <code>std/map</code>, <code>std/sync</code>, <code>std/hash</code>, <code>std/math/bits</code>, <code>std/unicode</code>, <code>std/utf8</code>, <code>std/bytes</code>, <code>std/str</code>, <code>std/json</code>, <code>std/sort</code>, <code>std/slices</code>, <code>std/maps</code>, <code>std/heap</code>, <code>std/strconv</code>, <code>std/flag</code>, <code>std/time</code>, <code>std/fmt</code>, <code>std/path</code>, <code>std/os</code>, <code>std/bufio</code>, <code>std/log</code>, <code>std/math</code>, <code>std/math/rand</code>.</li>
+<li><strong>Tier 2 (Networking, Crypto, Encodings, Archives):</strong> <code>std/net</code>, <code>std/net/url</code>, <code>std/net/http</code>, <code>std/crypto/{rand,sha256,sha512,hmac,aes,chacha20,ed25519,tls}</code>, <code>std/encoding/{binary,hex,base64,csv,toml,json}</code>, <code>std/compress/{flate,zlib,gzip}</code>, <code>std/archive/{tar,zip}</code>.</li>
+<li><strong>Tier 3 (Application &amp; UI):</strong> <code>std/regexp</code> (linear-time Thompson NFA), <code>std/html</code>, <code>std/template</code>, <code>std/testing</code>, <code>std/image</code>, <code>std/image/png</code>, <code>std/window</code> (Linux X11 + headless RGBA framebuffer).</li>
+</ul>
+<p>Browse complete API documentation and Verified Law Badges at <code>/pkg/</code>, or inspect programmatically with <code>pleb doc --format json --std</code>.</p>
+<h2 id="toolchain-package-management">Toolchain &amp; package management</h2>
+<ul>
+<li><code>pleb check [-v | --certificates | --lint] &lt;file.pleb&gt;... | --std</code> — typecheck, ownership-check, proof-check, and lint (<code>W101</code>–<code>W105</code>).</li>
+<li><code>pleb build &lt;file.pleb&gt; [-o out] [-O0|-O1|-O2] [--no-cache] [-l dir]</code> — compile native binaries (<code>&lt; 50 ms</code> warm incremental builds at <code>-O0</code>, full optimizer at <code>-O1</code>/<code>-O2</code>).</li>
+<li><code>pleb run &lt;file.pleb&gt; [args...]</code> — build and execute.</li>
+<li><code>pleb fmt &lt;file.pleb&gt;...</code> — canonical atomic formatter (S7).</li>
+<li><code>pleb test [path...]</code> — run <code>func test_<em></code> suites in <code></em>_test.pleb</code>.</li>
+<li><code>pleb doc [path...] [--std] [--format html|json] [-o path]</code> — generate HTML or JSON documentation from <code>#</code> comments and laws.</li>
+<li><code>pleb init [directory | module-path]</code> — create a v1 project or v2 <code>pleb.toml</code> module (<code>pleb init example.com/acme/app</code>).</li>
+<li><code>pleb get &lt;module&gt;[@&lt;version&gt;]</code> — fetch modules over HTTP (<code>PLEB_PROXY</code>), resolve versions via deterministic <strong>Minimal Version Selection (MVS)</strong>, and record <code>h1:</code> SHA-256 tree hashes + <code>laws:</code> attestations in <code>pleb.sum</code>.</li>
+<li><code>pleb mod &lt;tidy|verify|vendor|graph|why &lt;module&gt;&gt;</code> — sync dependencies, verify cryptographic + law integrity, vendor for air-gapped offline builds, and inspect the dependency graph.</li>
+</ul></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

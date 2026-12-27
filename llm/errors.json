@@ -1,0 +1,347 @@
+{
+  "errors": [
+    {
+      "code": "E301",
+      "category": "E3xx \u2014 syntax errors",
+      "name": "unterminated string",
+      "message": "string literal lacks closing `\"",
+      "suggestion": "close the string, or use a raw string `r\"...\"`"
+    },
+    {
+      "code": "E302",
+      "category": "E3xx \u2014 syntax errors",
+      "name": "expected token",
+      "message": "expected } but found +",
+      "suggestion": "the missing token is named; check brace balance"
+    },
+    {
+      "code": "E303",
+      "category": "E3xx \u2014 syntax errors",
+      "name": "missing keyword",
+      "message": "consolidated into E302 (`expected func`, etc.)",
+      "suggestion": "see E302"
+    },
+    {
+      "code": "E304",
+      "category": "E3xx \u2014 syntax errors",
+      "name": "duplicate field",
+      "message": "field `age` declared twice in `User",
+      "suggestion": "remove the duplicate"
+    },
+    {
+      "code": "E305",
+      "category": "E3xx \u2014 syntax errors",
+      "name": "bad number",
+      "message": "0x` is not a valid hex literal",
+      "suggestion": "use digits after `0x`"
+    },
+    {
+      "code": "E306",
+      "category": "E3xx \u2014 syntax errors",
+      "name": "ambiguous statement",
+      "message": "line could be a `if` or an expression",
+      "suggestion": "wrap the expression in parentheses"
+    },
+    {
+      "code": "E001",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "type mismatch",
+      "message": "expected int, found str",
+      "suggestion": "convert with `to_int` / `to_str`, or change the type"
+    },
+    {
+      "code": "E002",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "unknown name",
+      "message": "x is not defined",
+      "suggestion": "did you mean `xs`? (spelling suggestion)"
+    },
+    {
+      "code": "E003",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "missing return",
+      "message": "function `f` has a path that returns no value",
+      "suggestion": "add a `return` to that path"
+    },
+    {
+      "code": "E004",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "wrong return arity",
+      "message": "f` returns 1 value, declared 2",
+      "suggestion": "return `(value, noerr)`"
+    },
+    {
+      "code": "E005",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "ignored error",
+      "message": "result of `read_file` has an unused `err",
+      "suggestion": "check `e != noerr` or propagate"
+    },
+    {
+      "code": "E006",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "missing error",
+      "message": "success path of `f` returns no `err",
+      "suggestion": "return `noerr`"
+    },
+    {
+      "code": "E007",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "unknown module",
+      "message": "import std/xyz` not found",
+      "suggestion": "list available modules"
+    },
+    {
+      "code": "E008",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "unknown field",
+      "message": "u.agee` is not a field of `User",
+      "suggestion": "did you mean `age`?"
+    },
+    {
+      "code": "E009",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "index out of range (static)",
+      "message": "xs[3]` on a 3-element const list",
+      "suggestion": "use a smaller index or `xs.get(3)` which returns `opt`"
+    },
+    {
+      "code": "E010",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "method not found",
+      "message": "s.foo()` not a method of `str",
+      "suggestion": "list methods of `str`"
+    },
+    {
+      "code": "E012",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "tuple arity",
+      "message": "p.2` on a 2-tuple",
+      "suggestion": "tuples have no field 2"
+    },
+    {
+      "code": "E013",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "choice variant",
+      "message": "circle(1,2)` \u2014 `circle` takes 1 field",
+      "suggestion": "`circle(1)`"
+    },
+    {
+      "code": "E014",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "possibly zero divisor",
+      "message": "n / d` or `n % d` when `d` may be zero",
+      "suggestion": "guard the divisor and handle the zero branch"
+    },
+    {
+      "code": "E030",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "borrow of moved value",
+      "message": "&x` where `x` was moved",
+      "suggestion": "clone before the move, or reorder"
+    },
+    {
+      "code": "E031",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "double mutable borrow",
+      "message": "two `&mut` borrows of `x` live together",
+      "suggestion": "end one borrow before taking the other"
+    },
+    {
+      "code": "E032",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "shared and mutable",
+      "message": "&x` and `&mut x` live together",
+      "suggestion": "end the shared borrow first"
+    },
+    {
+      "code": "E033",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "borrow escape (store)",
+      "message": "&x` stored in struct field",
+      "suggestion": "references cannot be stored; pass by value or clone"
+    },
+    {
+      "code": "E034",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "borrow escape (return)",
+      "message": "&x` returned from function",
+      "suggestion": "return `x` (move) or `x.clone()`"
+    },
+    {
+      "code": "E035",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "borrow of temporary",
+      "message": "&(1 + 2)",
+      "suggestion": "bind to a name first"
+    },
+    {
+      "code": "E036",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "use after move",
+      "message": "consolidated into E038 (`x was moved`)",
+      "suggestion": "see E038"
+    },
+    {
+      "code": "E037",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "use after close",
+      "message": "send on closed channel",
+      "suggestion": "check `ch.open()` before send"
+    },
+    {
+      "code": "E038",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "use of moved value",
+      "message": "x` was moved into `y",
+      "suggestion": "`x.clone()` before the move, or reorder"
+    },
+    {
+      "code": "E039",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "move out of borrow",
+      "message": "y := x.name` where `x` is `&User",
+      "suggestion": "`x.name.clone()` if the type has `clone`"
+    },
+    {
+      "code": "E040",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "immutable write",
+      "message": "consolidated into E041 (`cannot write through &`)",
+      "suggestion": "see E041"
+    },
+    {
+      "code": "E041",
+      "category": "E0xx \u2014 type and ownership errors",
+      "name": "shared write",
+      "message": "r.name = ...` where `r := &x",
+      "suggestion": "same as E040"
+    },
+    {
+      "code": "E101",
+      "category": "E1xx \u2014 control-flow errors",
+      "name": "unreachable code",
+      "message": "code after `return` in same block",
+      "suggestion": "remove it"
+    },
+    {
+      "code": "E104",
+      "category": "E1xx \u2014 control-flow errors",
+      "name": "break outside loop",
+      "message": "break` with no enclosing loop",
+      "suggestion": "remove it"
+    },
+    {
+      "code": "E105",
+      "category": "E1xx \u2014 control-flow errors",
+      "name": "missing else in if-expr",
+      "message": "if` used as expression lacks `else",
+      "suggestion": "add an `else` branch"
+    },
+    {
+      "code": "E106",
+      "category": "E1xx \u2014 control-flow errors",
+      "name": "recursion detected",
+      "message": "f` calls itself directly or via a call cycle",
+      "suggestion": "the call graph must be acyclic; restructure to remove the cycle"
+    },
+    {
+      "code": "E201",
+      "category": "E2xx \u2014 proof errors",
+      "name": "non-decreasing induction",
+      "message": "IH applied to a larger instance",
+      "suggestion": "apply to a smaller measure"
+    },
+    {
+      "code": "E202",
+      "category": "E2xx \u2014 proof errors",
+      "name": "undefined in proof",
+      "message": "function `f` has no definition",
+      "suggestion": "define `f` or prove it first"
+    },
+    {
+      "code": "E203",
+      "category": "E2xx \u2014 proof errors",
+      "name": "ill-founded proof",
+      "message": "recursion does not terminate",
+      "suggestion": "use structural recursion"
+    },
+    {
+      "code": "E204",
+      "category": "E2xx \u2014 proof errors",
+      "name": "open branch",
+      "message": "a case in the proof is not closed",
+      "suggestion": "add a branch or `done`"
+    },
+    {
+      "code": "E205",
+      "category": "E2xx \u2014 proof errors",
+      "name": "mismatched goal",
+      "message": "proved `a == b`, goal is `a == c",
+      "suggestion": "adjust the goal or the proof"
+    },
+    {
+      "code": "E206",
+      "category": "E2xx \u2014 proof errors",
+      "name": "law not applicable",
+      "message": "law's binders do not match the goal",
+      "suggestion": "instantiate differently"
+    },
+    {
+      "code": "E207",
+      "category": "E2xx \u2014 proof errors",
+      "name": "circular proof",
+      "message": "law A proves law B proves law A",
+      "suggestion": "break the cycle with a base case"
+    },
+    {
+      "code": "E208",
+      "category": "E2xx \u2014 proof errors",
+      "name": "law over partial func",
+      "message": "law refers to a function that can diverge",
+      "suggestion": "the law's subject must be total; bound the loop or remove it"
+    },
+    {
+      "code": "E209",
+      "category": "E2xx \u2014 proof errors",
+      "name": "law over loop function",
+      "message": "law refers to a function containing a `for` loop",
+      "suggestion": "the proof checker only supports the loop-free fragment; verify with tests instead"
+    },
+    {
+      "code": "W101",
+      "category": "W1xx \u2014 lint warnings",
+      "name": "non-snake function name",
+      "message": "function name is not snake_case",
+      "suggestion": "rename function to snake_case"
+    },
+    {
+      "code": "W102",
+      "category": "W1xx \u2014 lint warnings",
+      "name": "non-Pascal type name",
+      "message": "struct or choice name is not PascalCase",
+      "suggestion": "rename type to PascalCase"
+    },
+    {
+      "code": "W103",
+      "category": "W1xx \u2014 lint warnings",
+      "name": "non-snake variable name",
+      "message": "local or parameter name is not snake_case",
+      "suggestion": "rename local variable to snake_case"
+    },
+    {
+      "code": "W104",
+      "category": "W1xx \u2014 lint warnings",
+      "name": "non-snake constant name",
+      "message": "const name is not snake_case",
+      "suggestion": "rename constant to snake_case"
+    },
+    {
+      "code": "W105",
+      "category": "W1xx \u2014 lint warnings",
+      "name": "unused import",
+      "message": "imported module is never referenced",
+      "suggestion": "remove unused import"
+    }
+  ]
+}

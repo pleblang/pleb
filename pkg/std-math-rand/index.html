@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/math/rand — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable active" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/math/rand</h1><span class="badge badge-law">✓ 6 Lean-replayed laws</span></div><p style="color:var(--muted)">Deterministic pseudo-random number generator (SplitMix64 + Xoshiro256**).</p><p>LLM compact spec: <a href="../../llm/pkg/std-math-rand.md">/llm/pkg/std-math-rand.md</a></p><h2 id="types">Types (1)</h2><div class="decl searchable" id="types-Rng" data-search="Rng struct Rng {
+    s0: int,
+    s1: int,
+    s2: int,
+    s3: int,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Rng</strong></div><span class="decl-line">line 7</span></div><p style="margin:6px 0 8px">Pseudo-random number generator state.</p><pre><code>struct Rng {
+    s0: int,
+    s1: int,
+    s2: int,
+    s3: int,
+}</code></pre></div><h2 id="functions">Functions (12)</h2><div class="decl searchable" id="functions-map_mod" data-search="map_mod func map_mod(raw: int, n: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>map_mod</strong></div><span class="decl-line">line 15</span></div><p style="margin:6px 0 8px">Pure helper: maps a raw integer into [0, n) for n &gt; 0.</p><pre><code>func map_mod(raw: int, n: int) int</code></pre></div><div class="decl searchable" id="functions-map_range" data-search="map_range func map_range(raw: int, lo: int, hi: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>map_range</strong></div><span class="decl-line">line 25</span></div><p style="margin:6px 0 8px">Pure helper: maps a non-negative raw integer into [lo, hi) when lo &lt; hi.</p><pre><code>func map_range(raw: int, lo: int, hi: int) int</code></pre></div><div class="decl searchable" id="functions-nonzero_seed" data-search="nonzero_seed func nonzero_seed(seed: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>nonzero_seed</strong></div><span class="decl-line">line 31</span></div><p style="margin:6px 0 8px">Pure helper: normalizes a seed so state is non-degenerate.</p><pre><code>func nonzero_seed(seed: int) int</code></pre></div><div class="decl searchable" id="functions-splitmix_step" data-search="splitmix_step func splitmix_step(state: int) (int, int)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>splitmix_step</strong></div><span class="decl-line">line 36</span></div><pre><code>func splitmix_step(state: int) (int, int)</code></pre></div><div class="decl searchable" id="functions-new" data-search="new func new(seed: int) Rng"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>new</strong></div><span class="decl-line">line 47</span></div><p style="margin:6px 0 8px">Seeds a deterministic PRNG from seed.</p><pre><code>func new(seed: int) Rng</code></pre></div><div class="decl searchable" id="functions-next_u32" data-search="next_u32 func next_u32(r: &amp;mut Rng) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>next_u32</strong></div><span class="decl-line">line 57</span></div><p style="margin:6px 0 8px">Produces the next unsigned 32-bit pseudo-random integer (Xoshiro128**).</p><pre><code>func next_u32(r: &amp;mut Rng) int</code></pre></div><div class="decl searchable" id="functions-next_u53" data-search="next_u53 func next_u53(r: &amp;mut Rng) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>next_u53</strong></div><span class="decl-line">line 71</span></div><p style="margin:6px 0 8px">Produces a non-negative 53-bit pseudo-random integer.</p><pre><code>func next_u53(r: &amp;mut Rng) int</code></pre></div><div class="decl searchable" id="functions-intn" data-search="intn func intn(r: &amp;mut Rng, n: int) (int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>intn</strong></div><span class="decl-line">line 78</span></div><p style="margin:6px 0 8px">Returns a pseudo-random integer uniformly in [0, n), or an error if n &lt;= 0.</p><pre><code>func intn(r: &amp;mut Rng, n: int) (int, err)</code></pre></div><div class="decl searchable" id="functions-range_int" data-search="range_int func range_int(r: &amp;mut Rng, lo: int, hi: int) (int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>range_int</strong></div><span class="decl-line">line 84</span></div><p style="margin:6px 0 8px">Returns a pseudo-random integer in [lo, hi), or an error if hi &lt;= lo.</p><pre><code>func range_int(r: &amp;mut Rng, lo: int, hi: int) (int, err)</code></pre></div><div class="decl searchable" id="functions-float64" data-search="float64 func float64(r: &amp;mut Rng) float"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>float64</strong></div><span class="decl-line">line 90</span></div><p style="margin:6px 0 8px">Returns a pseudo-random float uniformly in [0.0, 1.0).</p><pre><code>func float64(r: &amp;mut Rng) float</code></pre></div><div class="decl searchable" id="functions-next_bool" data-search="next_bool func next_bool(r: &amp;mut Rng) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>next_bool</strong></div><span class="decl-line">line 95</span></div><p style="margin:6px 0 8px">Returns a pseudo-random boolean.</p><pre><code>func next_bool(r: &amp;mut Rng) bool</code></pre></div><div class="decl searchable" id="functions-shuffle_ints" data-search="shuffle_ints func shuffle_ints(r: &amp;mut Rng, xs: &amp;mut list&lt;int&gt;)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>shuffle_ints</strong></div><span class="decl-line">line 100</span></div><p style="margin:6px 0 8px">In-place Fisher-Yates shuffle of an integer list.</p><pre><code>func shuffle_ints(r: &amp;mut Rng, xs: &amp;mut list&lt;int&gt;)</code></pre></div><h2 id="laws">Verified Laws (6)</h2><div class="decl searchable" id="laws-map_mod_cases" data-search="map_mod_cases law map_mod_cases {
+    for raw: int, n: int: if n &gt; 0 {
+        if n != 0 {
+            if raw % n &gt;= 0 { map_mod(raw, n) == raw % n } else { map_mod(raw, n) == raw % n + n }
+        } else { true }
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>map_mod_cases</strong></div><span class="decl-line">line 111</span></div><pre><code>law map_mod_cases {
+    for raw: int, n: int: if n &gt; 0 {
+        if n != 0 {
+            if raw % n &gt;= 0 { map_mod(raw, n) == raw % n } else { map_mod(raw, n) == raw % n + n }
+        } else { true }
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-map_mod_zero_when_nonpos" data-search="map_mod_zero_when_nonpos law map_mod_zero_when_nonpos {
+    for raw: int, n: int: if n &lt;= 0 { map_mod(raw, n) == 0 } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>map_mod_zero_when_nonpos</strong></div><span class="decl-line">line 137</span></div><pre><code>law map_mod_zero_when_nonpos {
+    for raw: int, n: int: if n &lt;= 0 { map_mod(raw, n) == 0 } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-map_range_samples" data-search="map_range_samples law map_range_samples {
+    map_range(0, 10, 20) == 10 &amp;&amp; map_range(15, 10, 20) == 15 &amp;&amp;
+            map_range(-1, 10, 20) == 19 &amp;&amp; map_range(7, 5, 5) == 5
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>map_range_samples</strong></div><span class="decl-line">line 149</span></div><pre><code>law map_range_samples {
+    map_range(0, 10, 20) == 10 &amp;&amp; map_range(15, 10, 20) == 15 &amp;&amp;
+            map_range(-1, 10, 20) == 19 &amp;&amp; map_range(7, 5, 5) == 5
+}</code></pre></div><div class="decl searchable" id="laws-map_range_empty_returns_lo" data-search="map_range_empty_returns_lo law map_range_empty_returns_lo {
+    for raw: int, lo: int, hi: int: if hi &lt;= lo { map_range(raw, lo, hi) == lo } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>map_range_empty_returns_lo</strong></div><span class="decl-line">line 157</span></div><pre><code>law map_range_empty_returns_lo {
+    for raw: int, lo: int, hi: int: if hi &lt;= lo { map_range(raw, lo, hi) == lo } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-nonzero_seed_never_zero" data-search="nonzero_seed_never_zero law nonzero_seed_never_zero {
+    for s: int: nonzero_seed(s) != 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>nonzero_seed_never_zero</strong></div><span class="decl-line">line 169</span></div><pre><code>law nonzero_seed_never_zero {
+    for s: int: nonzero_seed(s) != 0
+}</code></pre></div><div class="decl searchable" id="laws-nonzero_seed_preserves_nonzero" data-search="nonzero_seed_preserves_nonzero law nonzero_seed_preserves_nonzero {
+    for s: int: if s != 0 { nonzero_seed(s) == s } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>nonzero_seed_preserves_nonzero</strong></div><span class="decl-line">line 181</span></div><pre><code>law nonzero_seed_preserves_nonzero {
+    for s: int: if s != 0 { nonzero_seed(s) == s } else { true }
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-Rng">Rng</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-map_mod">map_mod</a><a href="#functions-map_range">map_range</a><a href="#functions-nonzero_seed">nonzero_seed</a><a href="#functions-splitmix_step">splitmix_step</a><a href="#functions-new">new</a><a href="#functions-next_u32">next_u32</a><a href="#functions-next_u53">next_u53</a><a href="#functions-intn">intn</a><a href="#functions-range_int">range_int</a><a href="#functions-float64">float64</a><a href="#functions-next_bool">next_bool</a><a href="#functions-shuffle_ints">shuffle_ints</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-map_mod_cases">map_mod_cases</a><a href="#laws-map_mod_zero_when_nonpos">map_mod_zero_when_nonpos</a><a href="#laws-map_range_samples">map_range_samples</a><a href="#laws-map_range_empty_returns_lo">map_range_empty_returns_lo</a><a href="#laws-nonzero_seed_never_zero">nonzero_seed_never_zero</a><a href="#laws-nonzero_seed_preserves_nonzero">nonzero_seed_preserves_nonzero</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

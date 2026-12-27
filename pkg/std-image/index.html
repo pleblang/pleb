@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/image — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable active" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/image</h1><span class="badge badge-law">✓ 6 Lean-replayed laws</span></div><p style="color:var(--muted)">RGBA software pixel buffer, clipping, primitives, and alpha-blended sprite blitting.</p><p>LLM compact spec: <a href="../../llm/pkg/std-image.md">/llm/pkg/std-image.md</a></p><h2 id="types">Types (3)</h2><div class="decl searchable" id="types-Color" data-search="Color struct Color {
+    r: byte,
+    g: byte,
+    b: byte,
+    a: byte,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Color</strong></div><span class="decl-line">line 6</span></div><p style="margin:6px 0 8px">8-bit per channel RGBA color.</p><pre><code>struct Color {
+    r: byte,
+    g: byte,
+    b: byte,
+    a: byte,
+}</code></pre></div><div class="decl searchable" id="types-Rect" data-search="Rect struct Rect {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Rect</strong></div><span class="decl-line">line 14</span></div><p style="margin:6px 0 8px">Integer axis-aligned rectangle.</p><pre><code>struct Rect {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}</code></pre></div><div class="decl searchable" id="types-Rgba" data-search="Rgba struct Rgba {
+    width:  int,
+    height: int,
+    pixels: list&lt;byte&gt;,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Rgba</strong></div><span class="decl-line">line 22</span></div><p style="margin:6px 0 8px">Contiguous row-major RGBA pixel buffer (4 bytes per pixel: R, G, B, A).</p><pre><code>struct Rgba {
+    width:  int,
+    height: int,
+    pixels: list&lt;byte&gt;,
+}</code></pre></div><h2 id="functions">Functions (16)</h2><div class="decl searchable" id="functions-stride_bytes" data-search="stride_bytes func stride_bytes(width: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>stride_bytes</strong></div><span class="decl-line">line 29</span></div><p style="margin:6px 0 8px">Pure helper: row stride in bytes for an RGBA image of width w.</p><pre><code>func stride_bytes(width: int) int</code></pre></div><div class="decl searchable" id="functions-buffer_bytes" data-search="buffer_bytes func buffer_bytes(width: int, height: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>buffer_bytes</strong></div><span class="decl-line">line 35</span></div><p style="margin:6px 0 8px">Pure helper: total buffer byte count for an RGBA image of dimensions (w, h).</p><pre><code>func buffer_bytes(width: int, height: int) int</code></pre></div><div class="decl searchable" id="functions-pixel_offset" data-search="pixel_offset func pixel_offset(width: int, x: int, y: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>pixel_offset</strong></div><span class="decl-line">line 41</span></div><p style="margin:6px 0 8px">Pure helper: byte offset of pixel (x, y) in row-major RGBA storage.</p><pre><code>func pixel_offset(width: int, x: int, y: int) int</code></pre></div><div class="decl searchable" id="functions-in_bounds" data-search="in_bounds func in_bounds(width: int, height: int, x: int, y: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>in_bounds</strong></div><span class="decl-line">line 46</span></div><p style="margin:6px 0 8px">Pure helper: returns true when (x, y) lies strictly inside [0, w) x [0, h).</p><pre><code>func in_bounds(width: int, height: int, x: int, y: int) bool</code></pre></div><div class="decl searchable" id="functions-clamp_coord" data-search="clamp_coord func clamp_coord(v: int, limit: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>clamp_coord</strong></div><span class="decl-line">line 51</span></div><p style="margin:6px 0 8px">Pure helper: clamps coordinate v into [0, limit].</p><pre><code>func clamp_coord(v: int, limit: int) int</code></pre></div><div class="decl searchable" id="functions-blend_channel" data-search="blend_channel func blend_channel(dst: int, src: int, alpha: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>blend_channel</strong></div><span class="decl-line">line 59</span></div><p style="margin:6px 0 8px">Pure helper: integer alpha blend of src over dst with alpha in 0..255.</p><pre><code>func blend_channel(dst: int, src: int, alpha: int) int</code></pre></div><div class="decl searchable" id="functions-rgba" data-search="rgba func rgba(r: int, g: int, b: int, a: int) Color"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rgba</strong></div><span class="decl-line">line 66</span></div><p style="margin:6px 0 8px">Constructs a Color from integer channels (masked to 0..255).</p><pre><code>func rgba(r: int, g: int, b: int, a: int) Color</code></pre></div><div class="decl searchable" id="functions-new_rgba" data-search="new_rgba func new_rgba(width: int, height: int) (Rgba, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>new_rgba</strong></div><span class="decl-line">line 72</span></div><p style="margin:6px 0 8px">Allocates a new RGBA pixel buffer filled with transparent black (0, 0, 0, 0).</p><pre><code>func new_rgba(width: int, height: int) (Rgba, err)</code></pre></div><div class="decl searchable" id="functions-clear" data-search="clear func clear(img: &amp;mut Rgba, c: Color)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>clear</strong></div><span class="decl-line">line 83</span></div><p style="margin:6px 0 8px">Fills the entire RGBA image with color c.</p><pre><code>func clear(img: &amp;mut Rgba, c: Color)</code></pre></div><div class="decl searchable" id="functions-set_pixel" data-search="set_pixel func set_pixel(img: &amp;mut Rgba, x: int, y: int, c: Color)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>set_pixel</strong></div><span class="decl-line">line 94</span></div><p style="margin:6px 0 8px">Sets pixel (x, y) to color c (clipped silently if out of bounds).</p><pre><code>func set_pixel(img: &amp;mut Rgba, x: int, y: int, c: Color)</code></pre></div><div class="decl searchable" id="functions-blend_pixel" data-search="blend_pixel func blend_pixel(img: &amp;mut Rgba, x: int, y: int, c: Color)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>blend_pixel</strong></div><span class="decl-line">line 104</span></div><p style="margin:6px 0 8px">Alpha-blends color c over pixel (x, y).</p><pre><code>func blend_pixel(img: &amp;mut Rgba, x: int, y: int, c: Color)</code></pre></div><div class="decl searchable" id="functions-get_pixel" data-search="get_pixel func get_pixel(img: &amp;Rgba, x: int, y: int) Color"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>get_pixel</strong></div><span class="decl-line">line 127</span></div><p style="margin:6px 0 8px">Reads pixel (x, y), returning transparent black when out of bounds.</p><pre><code>func get_pixel(img: &amp;Rgba, x: int, y: int) Color</code></pre></div><div class="decl searchable" id="functions-fill_rect" data-search="fill_rect func fill_rect(img: &amp;mut Rgba, x: int, y: int, w: int, h: int, c: Color)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>fill_rect</strong></div><span class="decl-line">line 141</span></div><p style="margin:6px 0 8px">Fills an axis-aligned rectangle clipped to the image bounds.</p><pre><code>func fill_rect(img: &amp;mut Rgba, x: int, y: int, w: int, h: int, c: Color)</code></pre></div><div class="decl searchable" id="functions-fill_circle" data-search="fill_circle func fill_circle(img: &amp;mut Rgba, cx: int, cy: int, radius: int, c: Color)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>fill_circle</strong></div><span class="decl-line">line 165</span></div><p style="margin:6px 0 8px">Draws a filled circle centered at (cx, cy) with integer radius r.</p><pre><code>func fill_circle(img: &amp;mut Rgba, cx: int, cy: int, radius: int, c: Color)</code></pre></div><div class="decl searchable" id="functions-draw_line" data-search="draw_line func draw_line(img: &amp;mut Rgba, x0: int, y0: int, x1: int, y1: int, c: Color)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>draw_line</strong></div><span class="decl-line">line 185</span></div><p style="margin:6px 0 8px">Draws a 1-pixel line segment from (x0, y0) to (x1, y1) using Bresenham&#x27;s algorithm.</p><pre><code>func draw_line(img: &amp;mut Rgba, x0: int, y0: int, x1: int, y1: int, c: Color)</code></pre></div><div class="decl searchable" id="functions-blit" data-search="blit func blit(dst: &amp;mut Rgba, src: &amp;Rgba, dx: int, dy: int)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>blit</strong></div><span class="decl-line">line 210</span></div><p style="margin:6px 0 8px">Alpha-blits sprite src onto dst with top-left corner at (dx, dy).</p><pre><code>func blit(dst: &amp;mut Rgba, src: &amp;Rgba, dx: int, dy: int)</code></pre></div><h2 id="laws">Verified Laws (6)</h2><div class="decl searchable" id="laws-stride_nonpos_zero" data-search="stride_nonpos_zero law stride_nonpos_zero {
+    for w: int: if w &lt;= 0 { stride_bytes(w) == 0 } else { stride_bytes(w) == w * 4 }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>stride_nonpos_zero</strong></div><span class="decl-line">line 223</span></div><pre><code>law stride_nonpos_zero {
+    for w: int: if w &lt;= 0 { stride_bytes(w) == 0 } else { stride_bytes(w) == w * 4 }
+}</code></pre></div><div class="decl searchable" id="laws-buffer_bytes_samples" data-search="buffer_bytes_samples law buffer_bytes_samples {
+    buffer_bytes(0, 10) == 0 &amp;&amp; buffer_bytes(10, 0) == 0 &amp;&amp;
+            buffer_bytes(640, 480) == 1228800 &amp;&amp; stride_bytes(640) == 2560
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>buffer_bytes_samples</strong></div><span class="decl-line">line 235</span></div><pre><code>law buffer_bytes_samples {
+    buffer_bytes(0, 10) == 0 &amp;&amp; buffer_bytes(10, 0) == 0 &amp;&amp;
+            buffer_bytes(640, 480) == 1228800 &amp;&amp; stride_bytes(640) == 2560
+}</code></pre></div><div class="decl searchable" id="laws-pixel_offset_origin_zero" data-search="pixel_offset_origin_zero law pixel_offset_origin_zero {
+    for w: int: pixel_offset(w, 0, 0) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>pixel_offset_origin_zero</strong></div><span class="decl-line">line 243</span></div><pre><code>law pixel_offset_origin_zero {
+    for w: int: pixel_offset(w, 0, 0) == 0
+}</code></pre></div><div class="decl searchable" id="laws-in_bounds_rejects_negative" data-search="in_bounds_rejects_negative law in_bounds_rejects_negative {
+    for w: int, h: int, x: int, y: int: if x &lt; 0 { !in_bounds(w, h, x, y) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>in_bounds_rejects_negative</strong></div><span class="decl-line">line 250</span></div><pre><code>law in_bounds_rejects_negative {
+    for w: int, h: int, x: int, y: int: if x &lt; 0 { !in_bounds(w, h, x, y) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-clamp_coord_idempotent" data-search="clamp_coord_idempotent law clamp_coord_idempotent {
+    for v: int, lim: int: clamp_coord(clamp_coord(v, lim), lim) == clamp_coord(v, lim)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>clamp_coord_idempotent</strong></div><span class="decl-line">line 262</span></div><pre><code>law clamp_coord_idempotent {
+    for v: int, lim: int: clamp_coord(clamp_coord(v, lim), lim) == clamp_coord(v, lim)
+}</code></pre></div><div class="decl searchable" id="laws-blend_channel_endpoints" data-search="blend_channel_endpoints law blend_channel_endpoints {
+    for dst: int, src: int: blend_channel(dst, src, 0) == dst &amp;&amp; blend_channel(dst, src, 255) == src
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>blend_channel_endpoints</strong></div><span class="decl-line">line 284</span></div><pre><code>law blend_channel_endpoints {
+    for dst: int, src: int: blend_channel(dst, src, 0) == dst &amp;&amp; blend_channel(dst, src, 255) == src
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-Color">Color</a><a href="#types-Rect">Rect</a><a href="#types-Rgba">Rgba</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-stride_bytes">stride_bytes</a><a href="#functions-buffer_bytes">buffer_bytes</a><a href="#functions-pixel_offset">pixel_offset</a><a href="#functions-in_bounds">in_bounds</a><a href="#functions-clamp_coord">clamp_coord</a><a href="#functions-blend_channel">blend_channel</a><a href="#functions-rgba">rgba</a><a href="#functions-new_rgba">new_rgba</a><a href="#functions-clear">clear</a><a href="#functions-set_pixel">set_pixel</a><a href="#functions-blend_pixel">blend_pixel</a><a href="#functions-get_pixel">get_pixel</a><a href="#functions-fill_rect">fill_rect</a><a href="#functions-fill_circle">fill_circle</a><a href="#functions-draw_line">draw_line</a><a href="#functions-blit">blit</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-stride_nonpos_zero">stride_nonpos_zero</a><a href="#laws-buffer_bytes_samples">buffer_bytes_samples</a><a href="#laws-pixel_offset_origin_zero">pixel_offset_origin_zero</a><a href="#laws-in_bounds_rejects_negative">in_bounds_rejects_negative</a><a href="#laws-clamp_coord_idempotent">clamp_coord_idempotent</a><a href="#laws-blend_channel_endpoints">blend_channel_endpoints</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

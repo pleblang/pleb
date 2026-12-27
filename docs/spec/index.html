@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Specification — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html" style="color:#fff;font-weight:600">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="container"><h1>Formatting</h1>
+<p><code>pleb fmt</code> is a total, deterministic function from source text to source text. It is idempotent: <code>fmt(fmt(x)) == fmt(x)</code>. There are no flags, no configuration, no exceptions.</p>
+<p>The rules below are the specification. If the formatter and a human disagree, the formatter is right.</p>
+<h2 id="whitespace">Whitespace</h2>
+<ul>
+<li><strong>Indentation</strong> is 4 spaces. No tabs, ever. A tab in the input is an error E306 (&quot;tab where space expected&quot;) unless it is inside a string literal.</li>
+<li><strong>One statement per line.</strong> Two statements on one line are an error. (In Pleb the newline is the terminator and the line is the unit; semicolons are not statement separators.)</li>
+<li><strong>No trailing whitespace</strong> at end of line.</li>
+<li><strong>No blank lines</strong> inside a block of consecutive statements, except to separate <em>logical groups</em> — and a logical group is a run of statements where each depends on the one before. The formatter does not infer intent; it collapses consecutive blank lines to one and strips leading/trailing blank lines inside blocks.</li>
+<li><strong>Files end with exactly one newline.</strong></li>
+</ul>
+<h2 id="spaces">Spaces</h2>
+<ul>
+<li>Around binary operators: one space on each side.</li>
+</ul>
+<p>  ```</p>
+<p>  a + b</p>
+<p>  x == y</p>
+<p>  m[k]</p>
+<p>  ```</p>
+<ul>
+<li>After commas: one space. Before commas: none.</li>
+</ul>
+<p>  ```</p>
+<p>  f(a, b, c)</p>
+<p>  [1, 2, 3]</p>
+<p>  ```</p>
+<ul>
+<li>After <code>:</code>, <code>:=</code>, <code>=&gt;</code>, <code>-&gt;</code>: one space. Before: none (except <code>:=</code> where the left is a name).</li>
+<li>After keywords <code>func</code>, <code>if</code>, <code>else</code>, <code>for</code>, <code>return</code>, <code>import</code>, <code>type</code>, <code>law</code>, <code>proof</code>, <code>auto</code>, <code>struct</code>, <code>choice</code>, <code>const</code>: one space, unless immediately followed by <code>{</code> or <code>(</code>.</li>
+<li>Before <code>(</code>, <code>[</code>, <code>{</code>: no space.</li>
+</ul>
+<p>  ```</p>
+<p>  f(x)</p>
+<p>  xs[0]</p>
+<p>  User{name: &quot;a&quot;}</p>
+<p>  ```</p>
+<ul>
+<li>Between a function name and its <code>(</code>: no space.</li>
+</ul>
+<p>  ```</p>
+<p>  print(&quot;hi&quot;)        # correct</p>
+<p>  print (&quot;hi&quot;)       # E306</p>
+<p>  ```</p>
+<h2 id="braces">Braces</h2>
+<ul>
+<li>Opening <code>{</code> on the same line as the construct. Closing <code>}</code> on its own line, indented to the level of the construct.</li>
+</ul>
+<p>  ```</p>
+<p>  func main() err {</p>
+<p>      print(&quot;hi&quot;)</p>
+<p>      return noerr</p>
+<p>  }</p>
+<p>  ```</p>
+<ul>
+<li><code>else</code>, <code>else if</code> on the line immediately after the preceding <code>}</code>, no blank line.</li>
+</ul>
+<p>  ```</p>
+<p>  if x {</p>
+<p>      a()</p>
+<p>  } else if y {</p>
+<p>      b()</p>
+<p>  } else {</p>
+<p>      c()</p>
+<p>  }</p>
+<p>  ```</p>
+<ul>
+<li>A one-line block is allowed and is preserved as one line if and only if the input was one line and the body is a single expression-statement. The formatter does not expand or collapse; it preserves the author&#x27;s choice here and only.</li>
+</ul>
+<p>  ```</p>
+<p>  if x &gt; 0 { return x }   # preserved</p>
+<p>  ```</p>
+<p>  (This is the one place the formatter is not normalizing. It is a deliberate exception to keep <code>if</code>-expressions readable.)</p>
+<h2 id="lines">Lines</h2>
+<ul>
+<li><strong>Maximum line length: 100 characters.</strong> If a line exceeds it, the formatter breaks at the rightmost &quot;break point&quot; (a binary operator, a comma, or before an <code>=</code> in a declaration), indents the continuation by 8 spaces, and repeats.</li>
+</ul>
+<p>  ```</p>
+<p>  result := some_long_function(first_argument, second_argument,</p>
+<p>                               third_argument, fourth_argument)</p>
+<p>  ```</p>
+<ul>
+<li><strong>Function signatures</strong> that exceed 100 chars break after <code>(</code>, one parameter per line, closing <code>)</code> on its own line:</li>
+</ul>
+<p>  ```</p>
+<p>  func do_thing(</p>
+<p>      a: int,</p>
+<p>      b: str,</p>
+<p>      c: list&lt;int&gt;,</p>
+<p>  ) (int, err) {</p>
+<p>  ```</p>
+<ul>
+<li><strong>Import lists</strong> are sorted by path, one per line, grouped: <code>std/*</code> first, then local, then external, with one blank line between groups.</li>
+</ul>
+<h2 id="alignment">Alignment</h2>
+<p>Columnar constructs are aligned by whitespace so that the second column (type, value, or payload) starts at the same position on every line of a block. The column position is <code>1 + the width of the widest entry in the block</code>. A single space separates the columns when no padding is needed. No tabs are ever used for alignment.</p>
+<p>The rule applies to:</p>
+<p>1. <strong><code>struct</code> and <code>choice</code> bodies</strong> — field/variant names pad to the longest name, types line up.</p>
+<p>   ```</p>
+<p>   struct User {</p>
+<p>       name:  str,</p>
+<p>       age:   int,</p>
+<p>       email: str,</p>
+<p>   }</p>
+<p>   choice Shape {</p>
+<p>       circle   (float),</p>
+<p>       rect     (float, float),</p>
+<p>       triangle (float, float, float),</p>
+<p>   }</p>
+<p>   ```</p>
+<p>2. <strong>Runs of consecutive local bindings</strong> (<code>name := expr</code>) — the <code>:=</code> signs line up, and the first token of each value lines up with the others. A run is a maximal consecutive sequence of binding statements (any other statement breaks the run).</p>
+<p>   ```</p>
+<p>   width  := box.width</p>
+<p>   height := box.height</p>
+<p>   area   := width * height</p>
+<p>   ```</p>
+<p>3. <strong>Broken function signatures</strong> — parameters break one per line and are aligned as in rule 1.</p>
+<p>   ```</p>
+<p>   func do_thing(</p>
+<p>       alpha: int,</p>
+<p>       beta:  str,</p>
+<p>       gamma: list&lt;int&gt;,</p>
+<p>   ) (int, err) {</p>
+<p>   ```</p>
+<p>4. <strong><code>const</code> blocks</strong> — a consecutive run of top-level <code>const</code> declarations aligns names and values like rule 2.</p>
+<p>   ```</p>
+<p>   MAX_RETRIES  = 3</p>
+<p>   MAX_TIMEOUT  = 30</p>
+<p>   RETRY_BASE   = 100</p>
+<p>   ```</p>
+<p>Alignment is computed per block: adding, removing, or renaming an entry re-aligns only that block. Two runs of the same text with no entry change always produce the same output, so the rule is total, deterministic, and idempotent.</p>
+<p>If padding would push any line past the 100-character limit, the block falls back to single-space separation on every line (a block is never partially aligned).</p>
+<h2 id="order">Order</h2>
+<p>Top-level items in a file are ordered:</p>
+<p>1. <code>import</code> statements</p>
+<p>2. <code>const</code> declarations</p>
+<p>3. <code>type</code> / <code>struct</code> / <code>choice</code> declarations</p>
+<p>4. <code>func</code> declarations (in declaration order; the formatter does not sort functions)</p>
+<p>5. <code>law</code> / <code>proof</code> pairs (each law immediately followed by its proof, no gap)</p>
+<p>Within a <code>struct</code> or <code>choice</code>, fields/variants are in source order (not sorted).</p>
+<h2 id="naming-conventions">Naming conventions</h2>
+<p>The formatter does not rename. But the linter (run with <code>pleb check --lint</code>) warns on:</p>
+<table><thead><tr><th>Warning</th><th>Rule</th></tr></thead><tbody>
+<tr><td>W101</td><td>local variables are <code>snake_case</code></td></tr>
+<tr><td>W102</td><td><code>struct</code>/<code>choice</code>/type names are <code>CamelCase</code></td></tr>
+<tr><td>W103</td><td>function names are <code>snake_case</code></td></tr>
+<tr><td>W104</td><td><code>const</code> names are <code>SCREAMING_SNAKE</code></td></tr>
+<tr><td>W105</td><td>acronyms of length &gt; 2 are not all-caps in identifiers (<code>HttpServer</code>, not <code>HTTPServer</code>, not <code>HTTPSERVER</code>)</td></tr>
+</tbody></table>
+<p>These are warnings, not errors. The formatter does not enforce them; <code>pleb check --lint</code> does (default <code>pleb check</code> emits no style warnings).</p>
+<h2 id="why-one-way">Why one way</h2>
+<p>Style is a tax. Every argument about semicolons, braces, and spacing is a tax on every reader of every file, forever. <code>pleb fmt</code> removes the tax. The rules above are not beautiful; they are <em>total</em>. Given any well-formed Pleb program, the formatter produces exactly one output, and that output is the canonical form.</p>
+<p>If a rule above is missing or ambiguous, that is a bug. File it. The formatter&#x27;s behavior is the specification.</p></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/compress/gzip — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable active" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/compress/gzip</h1><span class="badge badge-law">✓ 6 Lean-replayed laws</span></div><p style="color:var(--muted)">RFC 1952 GZIP compression/decompression and IEEE 802.3 CRC-32 checksums.</p><p>LLM compact spec: <a href="../../llm/pkg/std-compress-gzip.md">/llm/pkg/std-compress-gzip.md</a></p><h2 id="functions">Functions (8)</h2><div class="decl searchable" id="functions-valid_gzip_header" data-search="valid_gzip_header func valid_gzip_header(id1: int, id2: int, cm: int, flg: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>valid_gzip_header</strong></div><span class="decl-line">line 8</span></div><p style="margin:6px 0 8px">Pure helper: validates RFC 1952 gzip header magic bytes (0x1f, 0x8b) and CM=8 (DEFLATE).</p><pre><code>func valid_gzip_header(id1: int, id2: int, cm: int, flg: int) bool</code></pre></div><div class="decl searchable" id="functions-isize_mod32" data-search="isize_mod32 func isize_mod32(length: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>isize_mod32</strong></div><span class="decl-line">line 13</span></div><p style="margin:6px 0 8px">Pure helper: checks whether gzip header flag bit `bit_mask` is set (for single-bit masks).</p><pre><code>func isize_mod32(length: int) int</code></pre></div><div class="decl searchable" id="functions-min_gzip_len_ok" data-search="min_gzip_len_ok func min_gzip_len_ok(n: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>min_gzip_len_ok</strong></div><span class="decl-line">line 20</span></div><p style="margin:6px 0 8px">Pure helper: checks minimum gzip stream length (10-byte header + 8-byte trailer = 18 bytes).</p><pre><code>func min_gzip_len_ok(n: int) bool</code></pre></div><div class="decl searchable" id="functions-crc32_table" data-search="crc32_table func crc32_table() list&lt;int&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>crc32_table</strong></div><span class="decl-line">line 25</span></div><p style="margin:6px 0 8px">Builds the 256-entry IEEE 802.3 CRC-32 lookup table (polynomial 0xEDB88320).</p><pre><code>func crc32_table() list&lt;int&gt;</code></pre></div><div class="decl searchable" id="functions-crc32" data-search="crc32 func crc32(data: &amp;list&lt;byte&gt;) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>crc32</strong></div><span class="decl-line">line 42</span></div><p style="margin:6px 0 8px">Computes the IEEE 802.3 CRC-32 checksum of data (standard gzip / PNG / ZIP CRC-32).</p><pre><code>func crc32(data: &amp;list&lt;byte&gt;) int</code></pre></div><div class="decl searchable" id="functions-compress_level" data-search="compress_level func compress_level(src: list&lt;byte&gt;, level: int) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>compress_level</strong></div><span class="decl-line">line 54</span></div><p style="margin:6px 0 8px">Compresses src into an RFC 1952 GZIP stream at the given level (0..9).</p><pre><code>func compress_level(src: list&lt;byte&gt;, level: int) (list&lt;byte&gt;, err)</code></pre></div><div class="decl searchable" id="functions-compress" data-search="compress func compress(src: list&lt;byte&gt;) list&lt;byte&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>compress</strong></div><span class="decl-line">line 68</span></div><p style="margin:6px 0 8px">Compresses src into an RFC 1952 GZIP stream at default level 6.</p><pre><code>func compress(src: list&lt;byte&gt;) list&lt;byte&gt;</code></pre></div><div class="decl searchable" id="functions-decompress" data-search="decompress func decompress(src: list&lt;byte&gt;) (list&lt;byte&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>decompress</strong></div><span class="decl-line">line 75</span></div><p style="margin:6px 0 8px">Decompresses an RFC 1952 GZIP stream, verifying header, CRC-32, and ISIZE.</p><pre><code>func decompress(src: list&lt;byte&gt;) (list&lt;byte&gt;, err)</code></pre></div><h2 id="laws">Verified Laws (6)</h2><div class="decl searchable" id="laws-gzip_magic_valid" data-search="gzip_magic_valid law gzip_magic_valid {
+    valid_gzip_header(31, 139, 8, 0) &amp;&amp; valid_gzip_header(31, 139, 8, 8) &amp;&amp;
+            valid_gzip_header(31, 139, 8, 31)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>gzip_magic_valid</strong></div><span class="decl-line">line 125</span></div><pre><code>law gzip_magic_valid {
+    valid_gzip_header(31, 139, 8, 0) &amp;&amp; valid_gzip_header(31, 139, 8, 8) &amp;&amp;
+            valid_gzip_header(31, 139, 8, 31)
+}</code></pre></div><div class="decl searchable" id="laws-gzip_rejects_bad_magic" data-search="gzip_rejects_bad_magic law gzip_rejects_bad_magic {
+    for flg: int: !valid_gzip_header(30, 139, 8, flg) &amp;&amp; !valid_gzip_header(31, 140, 8, flg)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>gzip_rejects_bad_magic</strong></div><span class="decl-line">line 133</span></div><pre><code>law gzip_rejects_bad_magic {
+    for flg: int: !valid_gzip_header(30, 139, 8, flg) &amp;&amp; !valid_gzip_header(31, 140, 8, flg)
+}</code></pre></div><div class="decl searchable" id="laws-gzip_rejects_reserved_flags" data-search="gzip_rejects_reserved_flags law gzip_rejects_reserved_flags {
+    for flg: int: if flg &gt;= 32 { !valid_gzip_header(31, 139, 8, flg) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>gzip_rejects_reserved_flags</strong></div><span class="decl-line">line 140</span></div><pre><code>law gzip_rejects_reserved_flags {
+    for flg: int: if flg &gt;= 32 { !valid_gzip_header(31, 139, 8, flg) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-gzip_rejects_bad_method" data-search="gzip_rejects_bad_method law gzip_rejects_bad_method {
+    for cm: int, flg: int: if cm != 8 { !valid_gzip_header(31, 139, cm, flg) } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>gzip_rejects_bad_method</strong></div><span class="decl-line">line 152</span></div><pre><code>law gzip_rejects_bad_method {
+    for cm: int, flg: int: if cm != 8 { !valid_gzip_header(31, 139, cm, flg) } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-min_gzip_len_boundary" data-search="min_gzip_len_boundary law min_gzip_len_boundary {
+    !min_gzip_len_ok(0) &amp;&amp; !min_gzip_len_ok(17) &amp;&amp; min_gzip_len_ok(18) &amp;&amp; min_gzip_len_ok(100)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>min_gzip_len_boundary</strong></div><span class="decl-line">line 164</span></div><pre><code>law min_gzip_len_boundary {
+    !min_gzip_len_ok(0) &amp;&amp; !min_gzip_len_ok(17) &amp;&amp; min_gzip_len_ok(18) &amp;&amp; min_gzip_len_ok(100)
+}</code></pre></div><div class="decl searchable" id="laws-isize_mod32_cases" data-search="isize_mod32_cases law isize_mod32_cases {
+    for n: int: if n % 4294967296 &gt;= 0 { isize_mod32(n) == n % 4294967296 } else {
+        isize_mod32(n) ==
+                n % 4294967296 + 4294967296
+    }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>isize_mod32_cases</strong></div><span class="decl-line">line 171</span></div><pre><code>law isize_mod32_cases {
+    for n: int: if n % 4294967296 &gt;= 0 { isize_mod32(n) == n % 4294967296 } else {
+        isize_mod32(n) ==
+                n % 4294967296 + 4294967296
+    }
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Functions</h4><a href="#functions-valid_gzip_header">valid_gzip_header</a><a href="#functions-isize_mod32">isize_mod32</a><a href="#functions-min_gzip_len_ok">min_gzip_len_ok</a><a href="#functions-crc32_table">crc32_table</a><a href="#functions-crc32">crc32</a><a href="#functions-compress_level">compress_level</a><a href="#functions-compress">compress</a><a href="#functions-decompress">decompress</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-gzip_magic_valid">gzip_magic_valid</a><a href="#laws-gzip_rejects_bad_magic">gzip_rejects_bad_magic</a><a href="#laws-gzip_rejects_reserved_flags">gzip_rejects_reserved_flags</a><a href="#laws-gzip_rejects_bad_method">gzip_rejects_bad_method</a><a href="#laws-min_gzip_len_boundary">min_gzip_len_boundary</a><a href="#laws-isize_mod32_cases">isize_mod32_cases</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

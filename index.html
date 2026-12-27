@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./index.html">Pleb</a>
+  <nav>
+    <a href="./docs/index.html" style="color:#fff;font-weight:600">Docs</a>
+    <a href="./docs/guide/index.html">Guide</a>
+    <a href="./docs/laws/index.html">Laws</a>
+    <a href="./pkg/index.html">Packages</a>
+    <a href="./docs/errors/index.html">Errors</a>
+    <a href="./docs/benchmarks/index.html">Benchmarks</a>
+    <a href="./llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="container">
+  <h1>Pleb Language Documentation</h1>
+  <p>Self-hosted compiled language with ownership and borrowing, total S4 error handling,
+  canonical formatting (S7), and <strong>Lean 4.34.0-verified laws</strong>.</p>
+  <div class="card-grid">
+    <div class="card"><h3>56 Stdlib Modules</h3><p>905 documented functions across networking, HTTP/1.1, TLS 1.3, crypto, compression, regex, PNG, and X11 windowing.</p><a href="./pkg/index.html">Browse Packages →</a></div>
+    <div class="card"><h3>317 Stdlib Laws</h3><p>Verified by Pleb's kernel and independently replayed in Lean <code>4.34.0</code> using only standard axioms, alongside 77 compiler soundness theorems.</p><a href="./docs/spec/index.html">Formal Spec →</a></div>
+    <div class="card"><h3>26 ms Incremental Builds</h3><p>SHA-256 content-addressed base snapshots + <code>-O1</code>/<code>-O2</code> packed <code>list&lt;byte&gt;</code> codegen with S1 RC elision and BCE.</p><a href="./docs/benchmarks/index.html">Benchmarks & Ablation →</a></div>
+    <div class="card"><h3>LLM-First Briefs</h3><p>Token-budgeted <code>/llms.txt</code>, <code>/llm/lang-brief.md</code> (&le;1,500 tok), <code>/llm/std-index.md</code> (&le;800 tok), and per-module specs.</p><a href="./llms.txt">Open /llms.txt →</a></div>
+  </div>
+  <h2>Quick Start</h2>
+  <pre><code class="lang-pleb">import std/io
+
+func main() err {
+    return io::print("hello from Pleb!")
+}</code></pre>
+  <h2>Documentation Map</h2>
+  <ul>
+    <li><a href="./docs/guide/index.html">Language Guide</a> — types, ownership, S4 errors, laws, concurrency, and package manager</li>
+    <li><a href="./docs/laws/index.html">Laws &amp; Proofs Guide</a> — writing human-readable laws instead of tests, every tactic, and Lean 4.34.0 replay</li>
+    <li><a href="./pkg/index.html">Standard Library Portal (/pkg/)</a> — 3-column browser with Verified Law Badges</li>
+    <li><a href="./docs/errors/index.html">Error & Warning Reference</a> — all 49 codes (E001–E306, W101–W105)</li>
+    <li><a href="./docs/spec/index.html">SPEC, GRAMMAR & FMT</a> — formal guarantees S1–S7</li>
+    <li><a href="./docs/benchmarks/index.html">Benchmarks &amp; Safety-vs-Speed Ablation</a></li>
+  </ul>
+</div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

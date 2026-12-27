@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/window — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable active" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/window</h1><span class="badge badge-law">✓ 4 Lean-replayed laws</span></div><p style="color:var(--muted)">Pure-Pleb windowing and RGBA framebuffer presentation: Linux X11 core wire protocol + deterministic headless mode.</p><p>LLM compact spec: <a href="../../llm/pkg/std-window.md">/llm/pkg/std-window.md</a></p><h2 id="types">Types (2)</h2><div class="decl searchable" id="types-Event" data-search="Event choice Event {
+    quit,
+    key_down  (int),
+    key_up    (int),
+    mouse_move(int, int),
+    mouse_down(int, int, int),
+    mouse_up  (int, int, int),
+}"><div class="decl-head"><div><span class="badge badge-kind">choice</span><strong>Event</strong></div><span class="decl-line">line 13</span></div><p style="margin:6px 0 8px">Input and lifecycle events returned by poll_events().</p><pre><code>choice Event {
+    quit,
+    key_down  (int),
+    key_up    (int),
+    mouse_move(int, int),
+    mouse_down(int, int, int),
+    mouse_up  (int, int, int),
+}</code></pre></div><div class="decl searchable" id="types-Window" data-search="Window struct Window {
+    title:          str,
+    width:          int,
+    height:         int,
+    headless:       bool,
+    open:           bool,
+    conn:           net::UnixConn,
+    root_win:       int,
+    win_id:         int,
+    gc_id:          int,
+    depth:          int,
+    frame_count:    int,
+    headless_frame: image::Rgba,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>Window</strong></div><span class="decl-line">line 23</span></div><p style="margin:6px 0 8px">An open native X11 or headless software-framebuffer window.</p><pre><code>struct Window {
+    title:          str,
+    width:          int,
+    height:         int,
+    headless:       bool,
+    open:           bool,
+    conn:           net::UnixConn,
+    root_win:       int,
+    win_id:         int,
+    gc_id:          int,
+    depth:          int,
+    frame_count:    int,
+    headless_frame: image::Rgba,
+}</code></pre></div><h2 id="functions">Functions (12)</h2><div class="decl searchable" id="functions-x11_pad4" data-search="x11_pad4 func x11_pad4(n: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>x11_pad4</strong></div><span class="decl-line">line 39</span></div><p style="margin:6px 0 8px">Pure helper: pads an X11 request byte length up to a 4-byte word boundary.</p><pre><code>func x11_pad4(n: int) int</code></pre></div><div class="decl searchable" id="functions-x11_req_words" data-search="x11_req_words func x11_req_words(byte_len: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>x11_req_words</strong></div><span class="decl-line">line 47</span></div><p style="margin:6px 0 8px">Pure helper: converts padded byte length into X11 32-bit request word units.</p><pre><code>func x11_req_words(byte_len: int) int</code></pre></div><div class="decl searchable" id="functions-valid_window_dims" data-search="valid_window_dims func valid_window_dims(w: int, h: int) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>valid_window_dims</strong></div><span class="decl-line">line 52</span></div><p style="margin:6px 0 8px">Pure helper: validates window dimensions (1..8192).</p><pre><code>func valid_window_dims(w: int, h: int) bool</code></pre></div><div class="decl searchable" id="functions-x11_event_code" data-search="x11_event_code func x11_event_code(raw_type: int) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>x11_event_code</strong></div><span class="decl-line">line 57</span></div><p style="margin:6px 0 8px">Pure helper: strips X11 event send_event bit (bit 7) to yield event code 0..127.</p><pre><code>func x11_event_code(raw_type: int) int</code></pre></div><div class="decl searchable" id="functions-push_all" data-search="push_all func push_all(dst: &amp;mut list&lt;byte&gt;, src: list&lt;byte&gt;)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>push_all</strong></div><span class="decl-line">line 61</span></div><pre><code>func push_all(dst: &amp;mut list&lt;byte&gt;, src: list&lt;byte&gt;)</code></pre></div><div class="decl searchable" id="functions-parse_display_num" data-search="parse_display_num func parse_display_num(display: str) (int, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>parse_display_num</strong></div><span class="decl-line">line 65</span></div><pre><code>func parse_display_num(display: str) (int, err)</code></pre></div><div class="decl searchable" id="functions-read_xauth" data-search="read_xauth func read_xauth(display_num: int) (list&lt;byte&gt;, list&lt;byte&gt;)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>read_xauth</strong></div><span class="decl-line">line 77</span></div><p style="margin:6px 0 8px">Reads MIT-MAGIC-COOKIE-1 credentials from XAUTHORITY / $HOME/.Xauthority when present.</p><pre><code>func read_xauth(display_num: int) (list&lt;byte&gt;, list&lt;byte&gt;)</code></pre></div><div class="decl searchable" id="functions-close_unix_err" data-search="close_unix_err func close_unix_err(u: &amp;mut net::UnixConn, problem: err) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>close_unix_err</strong></div><span class="decl-line">line 124</span></div><pre><code>func close_unix_err(u: &amp;mut net::UnixConn, problem: err) err</code></pre></div><div class="decl searchable" id="functions-open" data-search="open func open(title: str, width: int, height: int, headless: bool) (Window, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>open</strong></div><span class="decl-line">line 132</span></div><p style="margin:6px 0 8px">Opens a window of dimensions (width, height). When headless is true, uses an in-memory RGBA framebuffer.
+When headless is false, connects natively to Linux X11 over /tmp/.X11-unix/X&lt;display&gt; (or abstract socket).</p><pre><code>func open(title: str, width: int, height: int, headless: bool) (Window, err)</code></pre></div><div class="decl searchable" id="functions-present" data-search="present func present(win: &amp;mut Window, frame: &amp;image::Rgba) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>present</strong></div><span class="decl-line">line 283</span></div><p style="margin:6px 0 8px">Presents an RGBA framebuffer to the window (X11 PutImage ZPixmap in strips, or headless snapshot).</p><pre><code>func present(win: &amp;mut Window, frame: &amp;image::Rgba) err</code></pre></div><div class="decl searchable" id="functions-poll_events" data-search="poll_events func poll_events(win: &amp;mut Window) (list&lt;Event&gt;, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>poll_events</strong></div><span class="decl-line">line 332</span></div><p style="margin:6px 0 8px">Non-blocking poll of pending window/input events (returns empty list in headless mode).</p><pre><code>func poll_events(win: &amp;mut Window) (list&lt;Event&gt;, err)</code></pre></div><div class="decl searchable" id="functions-close" data-search="close func close(win: &amp;mut Window) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>close</strong></div><span class="decl-line">line 376</span></div><p style="margin:6px 0 8px">Closes the window and disconnects from the X11 server when applicable.</p><pre><code>func close(win: &amp;mut Window) err</code></pre></div><h2 id="laws">Verified Laws (4)</h2><div class="decl searchable" id="laws-x11_pad4_samples" data-search="x11_pad4_samples law x11_pad4_samples {
+    x11_pad4(0) == 0 &amp;&amp; x11_pad4(1) == 4 &amp;&amp; x11_pad4(4) == 4 &amp;&amp;
+            x11_pad4(5) == 8 &amp;&amp; x11_pad4(24) == 24
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>x11_pad4_samples</strong></div><span class="decl-line">line 383</span></div><pre><code>law x11_pad4_samples {
+    x11_pad4(0) == 0 &amp;&amp; x11_pad4(1) == 4 &amp;&amp; x11_pad4(4) == 4 &amp;&amp;
+            x11_pad4(5) == 8 &amp;&amp; x11_pad4(24) == 24
+}</code></pre></div><div class="decl searchable" id="laws-x11_pad4_nonpos_zero" data-search="x11_pad4_nonpos_zero law x11_pad4_nonpos_zero {
+    for n: int: if n &lt;= 0 { x11_pad4(n) == 0 } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>x11_pad4_nonpos_zero</strong></div><span class="decl-line">line 391</span></div><pre><code>law x11_pad4_nonpos_zero {
+    for n: int: if n &lt;= 0 { x11_pad4(n) == 0 } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-window_dims_bounds" data-search="window_dims_bounds law window_dims_bounds {
+    valid_window_dims(1, 1) &amp;&amp; valid_window_dims(800, 600) &amp;&amp; valid_window_dims(8192, 8192) &amp;&amp;
+            !valid_window_dims(0, 600) &amp;&amp; !valid_window_dims(800, 0) &amp;&amp; !valid_window_dims(8193,
+            600)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>window_dims_bounds</strong></div><span class="decl-line">line 403</span></div><pre><code>law window_dims_bounds {
+    valid_window_dims(1, 1) &amp;&amp; valid_window_dims(800, 600) &amp;&amp; valid_window_dims(8192, 8192) &amp;&amp;
+            !valid_window_dims(0, 600) &amp;&amp; !valid_window_dims(800, 0) &amp;&amp; !valid_window_dims(8193,
+            600)
+}</code></pre></div><div class="decl searchable" id="laws-x11_event_code_strips_send_bit" data-search="x11_event_code_strips_send_bit law x11_event_code_strips_send_bit {
+    x11_event_code(2) == 2 &amp;&amp; x11_event_code(130) == 2 &amp;&amp;
+            x11_event_code(17) == 17 &amp;&amp; x11_event_code(145) == 17 &amp;&amp;
+            x11_req_words(24) == 6
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>x11_event_code_strips_send_bit</strong></div><span class="decl-line">line 412</span></div><pre><code>law x11_event_code_strips_send_bit {
+    x11_event_code(2) == 2 &amp;&amp; x11_event_code(130) == 2 &amp;&amp;
+            x11_event_code(17) == 17 &amp;&amp; x11_event_code(145) == 17 &amp;&amp;
+            x11_req_words(24) == 6
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-Event">Event</a><a href="#types-Window">Window</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-x11_pad4">x11_pad4</a><a href="#functions-x11_req_words">x11_req_words</a><a href="#functions-valid_window_dims">valid_window_dims</a><a href="#functions-x11_event_code">x11_event_code</a><a href="#functions-push_all">push_all</a><a href="#functions-parse_display_num">parse_display_num</a><a href="#functions-read_xauth">read_xauth</a><a href="#functions-close_unix_err">close_unix_err</a><a href="#functions-open">open</a><a href="#functions-present">present</a><a href="#functions-poll_events">poll_events</a><a href="#functions-close">close</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-x11_pad4_samples">x11_pad4_samples</a><a href="#laws-x11_pad4_nonpos_zero">x11_pad4_nonpos_zero</a><a href="#laws-window_dims_bounds">window_dims_bounds</a><a href="#laws-x11_event_code_strips_send_bit">x11_event_code_strips_send_bit</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

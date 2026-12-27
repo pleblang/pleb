@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/flag — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable active" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/flag</h1><span class="badge badge-law">✓ 6 Lean-replayed laws</span></div><p style="color:var(--muted)">Command-line flag parser supporting --flag, --flag=val, -flag, and `--` terminator.</p><p>LLM compact spec: <a href="../../llm/pkg/std-flag.md">/llm/pkg/std-flag.md</a></p><h2 id="types">Types (2)</h2><div class="decl searchable" id="types-ArgKind" data-search="ArgKind choice ArgKind {
+    positional,
+    terminator,
+    short_flag,
+    long_flag,
+}"><div class="decl-head"><div><span class="badge badge-kind">choice</span><strong>ArgKind</strong></div><span class="decl-line">line 7</span></div><p style="margin:6px 0 8px">Classification of a raw CLI argument token.</p><pre><code>choice ArgKind {
+    positional,
+    terminator,
+    short_flag,
+    long_flag,
+}</code></pre></div><div class="decl searchable" id="types-FlagSet" data-search="FlagSet struct FlagSet {
+    name:      str,
+    bool_vals: map&lt;str, bool&gt;,
+    int_vals:  map&lt;str, int&gt;,
+    str_vals:  map&lt;str, str&gt;,
+    kinds:     map&lt;str, str&gt;,
+    help:      map&lt;str, str&gt;,
+    order:     list&lt;str&gt;,
+    args:      list&lt;str&gt;,
+}"><div class="decl-head"><div><span class="badge badge-kind">struct</span><strong>FlagSet</strong></div><span class="decl-line">line 15</span></div><p style="margin:6px 0 8px">Defined CLI flag set with parsed values and trailing positional arguments.</p><pre><code>struct FlagSet {
+    name:      str,
+    bool_vals: map&lt;str, bool&gt;,
+    int_vals:  map&lt;str, int&gt;,
+    str_vals:  map&lt;str, str&gt;,
+    kinds:     map&lt;str, str&gt;,
+    help:      map&lt;str, str&gt;,
+    order:     list&lt;str&gt;,
+    args:      list&lt;str&gt;,
+}</code></pre></div><h2 id="functions">Functions (14)</h2><div class="decl searchable" id="functions-classify_prefix_code" data-search="classify_prefix_code func classify_prefix_code(code: int) ArgKind"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>classify_prefix_code</strong></div><span class="decl-line">line 27</span></div><p style="margin:6px 0 8px">Pure helper: maps leading-dash classification code to ArgKind.</p><pre><code>func classify_prefix_code(code: int) ArgKind</code></pre></div><div class="decl searchable" id="functions-classify_arg" data-search="classify_arg func classify_arg(token: str) ArgKind"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>classify_arg</strong></div><span class="decl-line">line 35</span></div><p style="margin:6px 0 8px">Classifies a raw CLI token.</p><pre><code>func classify_arg(token: str) ArgKind</code></pre></div><div class="decl searchable" id="functions-is_flag_kind" data-search="is_flag_kind func is_flag_kind(k: ArgKind) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>is_flag_kind</strong></div><span class="decl-line">line 44</span></div><p style="margin:6px 0 8px">Pure helper: returns true when token triggers flag parsing.</p><pre><code>func is_flag_kind(k: ArgKind) bool</code></pre></div><div class="decl searchable" id="functions-flag_prefix_len" data-search="flag_prefix_len func flag_prefix_len(k: ArgKind) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>flag_prefix_len</strong></div><span class="decl-line">line 54</span></div><p style="margin:6px 0 8px">Pure helper: prefix byte count stripped from a flag token.</p><pre><code>func flag_prefix_len(k: ArgKind) int</code></pre></div><div class="decl searchable" id="functions-new" data-search="new func new(name: str) FlagSet"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>new</strong></div><span class="decl-line">line 64</span></div><p style="margin:6px 0 8px">Creates an empty FlagSet with the given program or subcommand name.</p><pre><code>func new(name: str) FlagSet</code></pre></div><div class="decl searchable" id="functions-define_bool" data-search="define_bool func define_bool(fs: &amp;mut FlagSet, name: str, def: bool, usage: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>define_bool</strong></div><span class="decl-line">line 78</span></div><p style="margin:6px 0 8px">Registers a boolean flag with a default value and help string.</p><pre><code>func define_bool(fs: &amp;mut FlagSet, name: str, def: bool, usage: str)</code></pre></div><div class="decl searchable" id="functions-define_int" data-search="define_int func define_int(fs: &amp;mut FlagSet, name: str, def: int, usage: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>define_int</strong></div><span class="decl-line">line 86</span></div><p style="margin:6px 0 8px">Registers an integer flag with a default value and help string.</p><pre><code>func define_int(fs: &amp;mut FlagSet, name: str, def: int, usage: str)</code></pre></div><div class="decl searchable" id="functions-define_str" data-search="define_str func define_str(fs: &amp;mut FlagSet, name: str, def: str, usage: str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>define_str</strong></div><span class="decl-line">line 94</span></div><p style="margin:6px 0 8px">Registers a string flag with a default value and help string.</p><pre><code>func define_str(fs: &amp;mut FlagSet, name: str, def: str, usage: str)</code></pre></div><div class="decl searchable" id="functions-parse" data-search="parse func parse(fs: &amp;mut FlagSet, argv: list&lt;str&gt;) err"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>parse</strong></div><span class="decl-line">line 102</span></div><p style="margin:6px 0 8px">Parses argv against registered flags, storing trailing arguments in fs.args.</p><pre><code>func parse(fs: &amp;mut FlagSet, argv: list&lt;str&gt;) err</code></pre></div><div class="decl searchable" id="functions-get_bool" data-search="get_bool func get_bool(fs: &amp;FlagSet, name: str) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>get_bool</strong></div><span class="decl-line">line 160</span></div><p style="margin:6px 0 8px">Returns the parsed value of a boolean flag (false if unknown).</p><pre><code>func get_bool(fs: &amp;FlagSet, name: str) bool</code></pre></div><div class="decl searchable" id="functions-get_int" data-search="get_int func get_int(fs: &amp;FlagSet, name: str) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>get_int</strong></div><span class="decl-line">line 167</span></div><p style="margin:6px 0 8px">Returns the parsed value of an integer flag (0 if unknown).</p><pre><code>func get_int(fs: &amp;FlagSet, name: str) int</code></pre></div><div class="decl searchable" id="functions-get_str" data-search="get_str func get_str(fs: &amp;FlagSet, name: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>get_str</strong></div><span class="decl-line">line 174</span></div><p style="margin:6px 0 8px">Returns the parsed value of a string flag (&quot;&quot; if unknown).</p><pre><code>func get_str(fs: &amp;FlagSet, name: str) str</code></pre></div><div class="decl searchable" id="functions-rest_args" data-search="rest_args func rest_args(fs: &amp;FlagSet) list&lt;str&gt;"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>rest_args</strong></div><span class="decl-line">line 181</span></div><p style="margin:6px 0 8px">Returns the remaining positional arguments after flag parsing.</p><pre><code>func rest_args(fs: &amp;FlagSet) list&lt;str&gt;</code></pre></div><div class="decl searchable" id="functions-usage_text" data-search="usage_text func usage_text(fs: &amp;FlagSet) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>usage_text</strong></div><span class="decl-line">line 186</span></div><p style="margin:6px 0 8px">Renders a human-readable usage summary for all registered flags.</p><pre><code>func usage_text(fs: &amp;FlagSet) str</code></pre></div><h2 id="laws">Verified Laws (6)</h2><div class="decl searchable" id="laws-flag_prefix_len_bounds" data-search="flag_prefix_len_bounds law flag_prefix_len_bounds {
+    for k: ArgKind: flag_prefix_len(k) &gt;= 0 &amp;&amp; flag_prefix_len(k) &lt;= 2
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>flag_prefix_len_bounds</strong></div><span class="decl-line">line 198</span></div><pre><code>law flag_prefix_len_bounds {
+    for k: ArgKind: flag_prefix_len(k) &gt;= 0 &amp;&amp; flag_prefix_len(k) &lt;= 2
+}</code></pre></div><div class="decl searchable" id="laws-flag_prefix_positive_for_flags" data-search="flag_prefix_positive_for_flags law flag_prefix_positive_for_flags {
+    for k: ArgKind: if is_flag_kind(k) { flag_prefix_len(k) &gt;= 1 } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>flag_prefix_positive_for_flags</strong></div><span class="decl-line">line 218</span></div><pre><code>law flag_prefix_positive_for_flags {
+    for k: ArgKind: if is_flag_kind(k) { flag_prefix_len(k) &gt;= 1 } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-terminator_not_flag" data-search="terminator_not_flag law terminator_not_flag {
+    !is_flag_kind(ArgKind.terminator) &amp;&amp; !is_flag_kind(ArgKind.positional)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>terminator_not_flag</strong></div><span class="decl-line">line 238</span></div><pre><code>law terminator_not_flag {
+    !is_flag_kind(ArgKind.terminator) &amp;&amp; !is_flag_kind(ArgKind.positional)
+}</code></pre></div><div class="decl searchable" id="laws-short_and_long_are_flags" data-search="short_and_long_are_flags law short_and_long_are_flags {
+    is_flag_kind(ArgKind.short_flag) &amp;&amp; is_flag_kind(ArgKind.long_flag)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>short_and_long_are_flags</strong></div><span class="decl-line">line 245</span></div><pre><code>law short_and_long_are_flags {
+    is_flag_kind(ArgKind.short_flag) &amp;&amp; is_flag_kind(ArgKind.long_flag)
+}</code></pre></div><div class="decl searchable" id="laws-classify_terminator_and_dash" data-search="classify_terminator_and_dash law classify_terminator_and_dash {
+    classify_prefix_code(-1) == ArgKind.terminator &amp;&amp;
+            classify_prefix_code(0) == ArgKind.positional &amp;&amp;
+            classify_prefix_code(1) == ArgKind.short_flag &amp;&amp;
+            classify_prefix_code(2) == ArgKind.long_flag
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>classify_terminator_and_dash</strong></div><span class="decl-line">line 252</span></div><pre><code>law classify_terminator_and_dash {
+    classify_prefix_code(-1) == ArgKind.terminator &amp;&amp;
+            classify_prefix_code(0) == ArgKind.positional &amp;&amp;
+            classify_prefix_code(1) == ArgKind.short_flag &amp;&amp;
+            classify_prefix_code(2) == ArgKind.long_flag
+}</code></pre></div><div class="decl searchable" id="laws-classify_prefix_lengths" data-search="classify_prefix_lengths law classify_prefix_lengths {
+    flag_prefix_len(ArgKind.short_flag) == 1 &amp;&amp; flag_prefix_len(ArgKind.long_flag) == 2
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>classify_prefix_lengths</strong></div><span class="decl-line">line 262</span></div><pre><code>law classify_prefix_lengths {
+    flag_prefix_len(ArgKind.short_flag) == 1 &amp;&amp; flag_prefix_len(ArgKind.long_flag) == 2
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-ArgKind">ArgKind</a><a href="#types-FlagSet">FlagSet</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-classify_prefix_code">classify_prefix_code</a><a href="#functions-classify_arg">classify_arg</a><a href="#functions-is_flag_kind">is_flag_kind</a><a href="#functions-flag_prefix_len">flag_prefix_len</a><a href="#functions-new">new</a><a href="#functions-define_bool">define_bool</a><a href="#functions-define_int">define_int</a><a href="#functions-define_str">define_str</a><a href="#functions-parse">parse</a><a href="#functions-get_bool">get_bool</a><a href="#functions-get_int">get_int</a><a href="#functions-get_str">get_str</a><a href="#functions-rest_args">rest_args</a><a href="#functions-usage_text">usage_text</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-flag_prefix_len_bounds">flag_prefix_len_bounds</a><a href="#laws-flag_prefix_positive_for_flags">flag_prefix_positive_for_flags</a><a href="#laws-terminator_not_flag">terminator_not_flag</a><a href="#laws-short_and_long_are_flags">short_and_long_are_flags</a><a href="#laws-classify_terminator_and_dash">classify_terminator_and_dash</a><a href="#laws-classify_prefix_lengths">classify_prefix_lengths</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>

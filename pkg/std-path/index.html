@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>std/path — Pleb</title>
+<style>
+:root {
+  --bg: #0e1117; --bg-panel: #151a23; --bg-code: #1b2230;
+  --border: #263042; --text: #e6edf3; --muted: #8b949e;
+  --accent: #6c8cff; --accent-soft: #1f2b4d; --green: #3fb950;
+  --green-soft: #122a1c; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border); }
+header.topbar .brand { font-weight: 700; font-size: 18px; color: #fff; letter-spacing: 0.4px; }
+header.topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+header.topbar .spacer { flex: 1; }
+header.topbar input.search { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; width: 240px; }
+.layout-3col { display: grid; grid-template-columns: 260px minmax(0, 1fr) 230px; min-height: calc(100vh - 53px); }
+.sidebar-left { background: var(--bg-panel); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; }
+.sidebar-right { border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; max-height: calc(100vh - 53px); position: sticky; top: 53px; font-size: 13px; }
+.main-content { padding: 28px 36px; max-width: 960px; }
+.container { max-width: 1080px; margin: 0 auto; padding: 28px 24px; }
+.pkg-link { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 13px; color: var(--text); }
+.pkg-link:hover, .pkg-link.active { background: var(--accent-soft); text-decoration: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-family: var(--mono); }
+.badge-law { background: var(--green-soft); color: var(--green); border: 1px solid #245735; }
+.badge-kind { background: var(--accent-soft); color: var(--accent); margin-right: 8px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.decl { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 12px 0; background: var(--bg-panel); }
+.decl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decl-line { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+pre { background: var(--bg-code); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+code { font-family: var(--mono); font-size: 13px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+th { background: var(--bg-panel); }
+.outline-group { margin-bottom: 12px; }
+.outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
+.outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Pleb</a>
+  <nav>
+    <a href="../../docs/index.html">Docs</a>
+    <a href="../../docs/guide/index.html">Guide</a>
+    <a href="../../docs/laws/index.html">Laws</a>
+    <a href="../../pkg/index.html" style="color:#fff;font-weight:600">Packages</a>
+    <a href="../../docs/errors/index.html">Errors</a>
+    <a href="../../docs/benchmarks/index.html">Benchmarks</a>
+    <a href="../../llms.txt">llms.txt</a>
+  </nav>
+  <span class="spacer"></span>
+  <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
+</header>
+<div class="layout-3col"><aside class="sidebar-left"><h3 style="margin-top:0">Packages (56)</h3><a class="pkg-link searchable" data-search="std" href="../../pkg/std/index.html"><span>std</span><span class="badge badge-law">1</span></a>
+<a class="pkg-link searchable" data-search="std/io" href="../../pkg/std-io/index.html"><span>std/io</span></a>
+<a class="pkg-link searchable" data-search="std/process" href="../../pkg/std-process/index.html"><span>std/process</span></a>
+<a class="pkg-link searchable" data-search="std/list" href="../../pkg/std-list/index.html"><span>std/list</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/map" href="../../pkg/std-map/index.html"><span>std/map</span></a>
+<a class="pkg-link searchable" data-search="std/sync" href="../../pkg/std-sync/index.html"><span>std/sync</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/hash" href="../../pkg/std-hash/index.html"><span>std/hash</span></a>
+<a class="pkg-link searchable" data-search="std/math/bits" href="../../pkg/std-math-bits/index.html"><span>std/math/bits</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/unicode" href="../../pkg/std-unicode/index.html"><span>std/unicode</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/utf8" href="../../pkg/std-utf8/index.html"><span>std/utf8</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/bytes" href="../../pkg/std-bytes/index.html"><span>std/bytes</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/str" href="../../pkg/std-str/index.html"><span>std/str</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/json" href="../../pkg/std-json/index.html"><span>std/json</span></a>
+<a class="pkg-link searchable" data-search="std/sort" href="../../pkg/std-sort/index.html"><span>std/sort</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/slices" href="../../pkg/std-slices/index.html"><span>std/slices</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/maps" href="../../pkg/std-maps/index.html"><span>std/maps</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/heap" href="../../pkg/std-heap/index.html"><span>std/heap</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/strconv" href="../../pkg/std-strconv/index.html"><span>std/strconv</span><span class="badge badge-law">11</span></a>
+<a class="pkg-link searchable" data-search="std/flag" href="../../pkg/std-flag/index.html"><span>std/flag</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/time" href="../../pkg/std-time/index.html"><span>std/time</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/fmt" href="../../pkg/std-fmt/index.html"><span>std/fmt</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable active" data-search="std/path" href="../../pkg/std-path/index.html"><span>std/path</span><span class="badge badge-law">8</span></a>
+<a class="pkg-link searchable" data-search="std/os" href="../../pkg/std-os/index.html"><span>std/os</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/bufio" href="../../pkg/std-bufio/index.html"><span>std/bufio</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/log" href="../../pkg/std-log/index.html"><span>std/log</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/math" href="../../pkg/std-math/index.html"><span>std/math</span><span class="badge badge-law">10</span></a>
+<a class="pkg-link searchable" data-search="std/math/rand" href="../../pkg/std-math-rand/index.html"><span>std/math/rand</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/binary" href="../../pkg/std-encoding-binary/index.html"><span>std/encoding/binary</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/hex" href="../../pkg/std-encoding-hex/index.html"><span>std/encoding/hex</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/base64" href="../../pkg/std-encoding-base64/index.html"><span>std/encoding/base64</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/csv" href="../../pkg/std-encoding-csv/index.html"><span>std/encoding/csv</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/toml" href="../../pkg/std-encoding-toml/index.html"><span>std/encoding/toml</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/encoding/json" href="../../pkg/std-encoding-json/index.html"><span>std/encoding/json</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/compress/zlib" href="../../pkg/std-compress-zlib/index.html"><span>std/compress/zlib</span><span class="badge badge-law">19</span></a>
+<a class="pkg-link searchable" data-search="std/compress/flate" href="../../pkg/std-compress-flate/index.html"><span>std/compress/flate</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/compress/gzip" href="../../pkg/std-compress-gzip/index.html"><span>std/compress/gzip</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/archive/tar" href="../../pkg/std-archive-tar/index.html"><span>std/archive/tar</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/archive/zip" href="../../pkg/std-archive-zip/index.html"><span>std/archive/zip</span><span class="badge badge-law">5</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/rand" href="../../pkg/std-crypto-rand/index.html"><span>std/crypto/rand</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha256" href="../../pkg/std-crypto-sha256/index.html"><span>std/crypto/sha256</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/sha512" href="../../pkg/std-crypto-sha512/index.html"><span>std/crypto/sha512</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/hmac" href="../../pkg/std-crypto-hmac/index.html"><span>std/crypto/hmac</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/aes" href="../../pkg/std-crypto-aes/index.html"><span>std/crypto/aes</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/chacha20" href="../../pkg/std-crypto-chacha20/index.html"><span>std/crypto/chacha20</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/ed25519" href="../../pkg/std-crypto-ed25519/index.html"><span>std/crypto/ed25519</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net" href="../../pkg/std-net/index.html"><span>std/net</span><span class="badge badge-law">13</span></a>
+<a class="pkg-link searchable" data-search="std/net/url" href="../../pkg/std-net-url/index.html"><span>std/net/url</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/crypto/tls" href="../../pkg/std-crypto-tls/index.html"><span>std/crypto/tls</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/net/http" href="../../pkg/std-net-http/index.html"><span>std/net/http</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/regexp" href="../../pkg/std-regexp/index.html"><span>std/regexp</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/html" href="../../pkg/std-html/index.html"><span>std/html</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/template" href="../../pkg/std-template/index.html"><span>std/template</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/testing" href="../../pkg/std-testing/index.html"><span>std/testing</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/image" href="../../pkg/std-image/index.html"><span>std/image</span><span class="badge badge-law">6</span></a>
+<a class="pkg-link searchable" data-search="std/image/png" href="../../pkg/std-image-png/index.html"><span>std/image/png</span><span class="badge badge-law">4</span></a>
+<a class="pkg-link searchable" data-search="std/window" href="../../pkg/std-window/index.html"><span>std/window</span><span class="badge badge-law">4</span></a></aside><main class="main-content"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">std/path</h1><span class="badge badge-law">✓ 8 Lean-replayed laws</span></div><p style="color:var(--muted)">Slash-separated POSIX path manipulation, normalization, and glob matching.</p><p>LLM compact spec: <a href="../../llm/pkg/std-path.md">/llm/pkg/std-path.md</a></p><h2 id="types">Types (1)</h2><div class="decl searchable" id="types-SegmentKind" data-search="SegmentKind choice SegmentKind {
+    empty,
+    dot,
+    dotdot,
+    normal,
+}"><div class="decl-head"><div><span class="badge badge-kind">choice</span><strong>SegmentKind</strong></div><span class="decl-line">line 7</span></div><p style="margin:6px 0 8px">Classification of a single path segment during lexical normalization.</p><pre><code>choice SegmentKind {
+    empty,
+    dot,
+    dotdot,
+    normal,
+}</code></pre></div><h2 id="functions">Functions (14)</h2><div class="decl searchable" id="functions-classify_segment" data-search="classify_segment func classify_segment(seg: str) SegmentKind"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>classify_segment</strong></div><span class="decl-line">line 15</span></div><p style="margin:6px 0 8px">Pure helper: classifies a single path segment.</p><pre><code>func classify_segment(seg: str) SegmentKind</code></pre></div><div class="decl searchable" id="functions-next_depth" data-search="next_depth func next_depth(depth: int, is_abs: bool, kind: SegmentKind) int"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>next_depth</strong></div><span class="decl-line">line 23</span></div><p style="margin:6px 0 8px">Pure helper: computes updated stack depth when normalizing a path segment.</p><pre><code>func next_depth(depth: int, is_abs: bool, kind: SegmentKind) int</code></pre></div><div class="decl searchable" id="functions-keeps_segment" data-search="keeps_segment func keeps_segment(kind: SegmentKind) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>keeps_segment</strong></div><span class="decl-line">line 33</span></div><p style="margin:6px 0 8px">Pure helper: returns true when a segment needs to be emitted onto the normalized stack.</p><pre><code>func keeps_segment(kind: SegmentKind) bool</code></pre></div><div class="decl searchable" id="functions-normalize_sep" data-search="normalize_sep func normalize_sep(path: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>normalize_sep</strong></div><span class="decl-line">line 43</span></div><p style="margin:6px 0 8px">Normalizes backslashes to forward slashes.</p><pre><code>func normalize_sep(path: str) str</code></pre></div><div class="decl searchable" id="functions-is_abs" data-search="is_abs func is_abs(path: str) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>is_abs</strong></div><span class="decl-line">line 48</span></div><p style="margin:6px 0 8px">Returns true when path starts with &#x27;/&#x27;.</p><pre><code>func is_abs(path: str) bool</code></pre></div><div class="decl searchable" id="functions-clean" data-search="clean func clean(path: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>clean</strong></div><span class="decl-line">line 53</span></div><p style="margin:6px 0 8px">Lexically normalizes path, removing redundant slashes, &#x27;.&#x27;, and resolving &#x27;..&#x27;.</p><pre><code>func clean(path: str) str</code></pre></div><div class="decl searchable" id="functions-join" data-search="join func join(a: str, b: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>join</strong></div><span class="decl-line">line 78</span></div><p style="margin:6px 0 8px">Joins two path elements and cleans the result.</p><pre><code>func join(a: str, b: str) str</code></pre></div><div class="decl searchable" id="functions-join_all" data-search="join_all func join_all(parts: list&lt;str&gt;) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>join_all</strong></div><span class="decl-line">line 86</span></div><p style="margin:6px 0 8px">Joins a list of path elements and cleans the result.</p><pre><code>func join_all(parts: list&lt;str&gt;) str</code></pre></div><div class="decl searchable" id="functions-split" data-search="split func split(path: str) (str, str)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>split</strong></div><span class="decl-line">line 96</span></div><p style="margin:6px 0 8px">Splits path into (dir, file) immediately following the final slash.</p><pre><code>func split(path: str) (str, str)</code></pre></div><div class="decl searchable" id="functions-dir" data-search="dir func dir(path: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>dir</strong></div><span class="decl-line">line 104</span></div><p style="margin:6px 0 8px">Returns all but the last element of path, cleaned.</p><pre><code>func dir(path: str) str</code></pre></div><div class="decl searchable" id="functions-base" data-search="base func base(path: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>base</strong></div><span class="decl-line">line 111</span></div><p style="margin:6px 0 8px">Returns the last element of path.</p><pre><code>func base(path: str) str</code></pre></div><div class="decl searchable" id="functions-ext" data-search="ext func ext(path: str) str"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>ext</strong></div><span class="decl-line">line 124</span></div><p style="margin:6px 0 8px">Returns the file name extension (including leading &#x27;.&#x27;), or &quot;&quot; if none.</p><pre><code>func ext(path: str) str</code></pre></div><div class="decl searchable" id="functions-has_prefix" data-search="has_prefix func has_prefix(path: str, prefix: str) bool"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>has_prefix</strong></div><span class="decl-line">line 132</span></div><p style="margin:6px 0 8px">Returns true when cleaned path has prefix as a leading path component boundary.</p><pre><code>func has_prefix(path: str, prefix: str) bool</code></pre></div><div class="decl searchable" id="functions-match_glob" data-search="match_glob func match_glob(pattern: str, name: str) (bool, err)"><div class="decl-head"><div><span class="badge badge-kind">func</span><strong>match_glob</strong></div><span class="decl-line">line 141</span></div><p style="margin:6px 0 8px">Linear-time iterative glob matcher supporting &#x27;*&#x27; (any bytes except &#x27;/&#x27;), &#x27;?&#x27; (one non-&#x27;/&#x27; byte).</p><pre><code>func match_glob(pattern: str, name: str) (bool, err)</code></pre></div><h2 id="laws">Verified Laws (8)</h2><div class="decl searchable" id="laws-next_depth_dotdot_positive" data-search="next_depth_dotdot_positive law next_depth_dotdot_positive {
+    for depth: int, abs: bool: if depth &gt; 0 {
+        next_depth(depth, abs, SegmentKind.dotdot) ==
+                depth - 1
+    } else { true }
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>next_depth_dotdot_positive</strong></div><span class="decl-line">line 175</span></div><pre><code>law next_depth_dotdot_positive {
+    for depth: int, abs: bool: if depth &gt; 0 {
+        next_depth(depth, abs, SegmentKind.dotdot) ==
+                depth - 1
+    } else { true }
+}</code></pre></div><div class="decl searchable" id="laws-next_depth_empty_unchanged" data-search="next_depth_empty_unchanged law next_depth_empty_unchanged {
+    for depth: int, abs: bool: next_depth(depth, abs, SegmentKind.empty) == depth
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>next_depth_empty_unchanged</strong></div><span class="decl-line">line 190</span></div><pre><code>law next_depth_empty_unchanged {
+    for depth: int, abs: bool: next_depth(depth, abs, SegmentKind.empty) == depth
+}</code></pre></div><div class="decl searchable" id="laws-next_depth_dot_unchanged" data-search="next_depth_dot_unchanged law next_depth_dot_unchanged {
+    for depth: int, abs: bool: next_depth(depth, abs, SegmentKind.dot) == depth
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>next_depth_dot_unchanged</strong></div><span class="decl-line">line 197</span></div><pre><code>law next_depth_dot_unchanged {
+    for depth: int, abs: bool: next_depth(depth, abs, SegmentKind.dot) == depth
+}</code></pre></div><div class="decl searchable" id="laws-next_depth_normal_increments" data-search="next_depth_normal_increments law next_depth_normal_increments {
+    for depth: int, abs: bool: next_depth(depth, abs, SegmentKind.normal) == depth + 1
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>next_depth_normal_increments</strong></div><span class="decl-line">line 204</span></div><pre><code>law next_depth_normal_increments {
+    for depth: int, abs: bool: next_depth(depth, abs, SegmentKind.normal) == depth + 1
+}</code></pre></div><div class="decl searchable" id="laws-next_depth_normal_then_dotdot_samples" data-search="next_depth_normal_then_dotdot_samples law next_depth_normal_then_dotdot_samples {
+    next_depth(next_depth(0, false, SegmentKind.normal), false, SegmentKind.dotdot) == 0 &amp;&amp;
+            next_depth(next_depth(3, true, SegmentKind.normal), true, SegmentKind.dotdot) == 3 &amp;&amp;
+            next_depth(next_depth(10, false, SegmentKind.normal), false, SegmentKind.dotdot) == 10
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>next_depth_normal_then_dotdot_samples</strong></div><span class="decl-line">line 211</span></div><pre><code>law next_depth_normal_then_dotdot_samples {
+    next_depth(next_depth(0, false, SegmentKind.normal), false, SegmentKind.dotdot) == 0 &amp;&amp;
+            next_depth(next_depth(3, true, SegmentKind.normal), true, SegmentKind.dotdot) == 3 &amp;&amp;
+            next_depth(next_depth(10, false, SegmentKind.normal), false, SegmentKind.dotdot) == 10
+}</code></pre></div><div class="decl searchable" id="laws-next_depth_abs_root_dotdot_stays_zero" data-search="next_depth_abs_root_dotdot_stays_zero law next_depth_abs_root_dotdot_stays_zero {
+    next_depth(0, true, SegmentKind.dotdot) == 0
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>next_depth_abs_root_dotdot_stays_zero</strong></div><span class="decl-line">line 220</span></div><pre><code>law next_depth_abs_root_dotdot_stays_zero {
+    next_depth(0, true, SegmentKind.dotdot) == 0
+}</code></pre></div><div class="decl searchable" id="laws-keeps_segment_only_normal" data-search="keeps_segment_only_normal law keeps_segment_only_normal {
+    keeps_segment(SegmentKind.normal) &amp;&amp; !keeps_segment(SegmentKind.empty) &amp;&amp;
+            !keeps_segment(SegmentKind.dot) &amp;&amp; !keeps_segment(SegmentKind.dotdot)
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>keeps_segment_only_normal</strong></div><span class="decl-line">line 227</span></div><pre><code>law keeps_segment_only_normal {
+    keeps_segment(SegmentKind.normal) &amp;&amp; !keeps_segment(SegmentKind.empty) &amp;&amp;
+            !keeps_segment(SegmentKind.dot) &amp;&amp; !keeps_segment(SegmentKind.dotdot)
+}</code></pre></div><div class="decl searchable" id="laws-classify_special_segments" data-search="classify_special_segments law classify_special_segments {
+    classify_segment(&quot;&quot;) == SegmentKind.empty &amp;&amp;
+            classify_segment(&quot;.&quot;) == SegmentKind.dot &amp;&amp;
+            classify_segment(&quot;..&quot;) == SegmentKind.dotdot &amp;&amp;
+            classify_segment(&quot;src&quot;) == SegmentKind.normal
+}"><div class="decl-head"><div><span class="badge badge-law">law</span><strong>classify_special_segments</strong></div><span class="decl-line">line 235</span></div><pre><code>law classify_special_segments {
+    classify_segment(&quot;&quot;) == SegmentKind.empty &amp;&amp;
+            classify_segment(&quot;.&quot;) == SegmentKind.dot &amp;&amp;
+            classify_segment(&quot;..&quot;) == SegmentKind.dotdot &amp;&amp;
+            classify_segment(&quot;src&quot;) == SegmentKind.normal
+}</code></pre></div></main><aside class="sidebar-right"><div class="outline-group"><h4>Types</h4><a href="#types-SegmentKind">SegmentKind</a></div><div class="outline-group"><h4>Functions</h4><a href="#functions-classify_segment">classify_segment</a><a href="#functions-next_depth">next_depth</a><a href="#functions-keeps_segment">keeps_segment</a><a href="#functions-normalize_sep">normalize_sep</a><a href="#functions-is_abs">is_abs</a><a href="#functions-clean">clean</a><a href="#functions-join">join</a><a href="#functions-join_all">join_all</a><a href="#functions-split">split</a><a href="#functions-dir">dir</a><a href="#functions-base">base</a><a href="#functions-ext">ext</a><a href="#functions-has_prefix">has_prefix</a><a href="#functions-match_glob">match_glob</a></div><div class="outline-group"><h4>Verified Laws</h4><a href="#laws-next_depth_dotdot_positive">next_depth_dotdot_positive</a><a href="#laws-next_depth_empty_unchanged">next_depth_empty_unchanged</a><a href="#laws-next_depth_dot_unchanged">next_depth_dot_unchanged</a><a href="#laws-next_depth_normal_increments">next_depth_normal_increments</a><a href="#laws-next_depth_normal_then_dotdot_samples">next_depth_normal_then_dotdot_samples</a><a href="#laws-next_depth_abs_root_dotdot_stays_zero">next_depth_abs_root_dotdot_stays_zero</a><a href="#laws-keeps_segment_only_normal">keeps_segment_only_normal</a><a href="#laws-classify_special_segments">classify_special_segments</a></div></aside></div>
+<script>
+document.addEventListener("keydown", function(e) {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    var box = document.getElementById("quick-search");
+    if (box) { e.preventDefault(); box.focus(); }
+  }
+});
+function filterItems(inputId, selector) {
+  var q = (document.getElementById(inputId).value || "").toLowerCase().trim();
+  document.querySelectorAll(selector).forEach(function(el) {
+    var hay = (el.getAttribute("data-search") || el.textContent).toLowerCase();
+    el.style.display = (!q || hay.indexOf(q) >= 0) ? "" : "none";
+  });
+}
+</script>
+</body>
+</html>
