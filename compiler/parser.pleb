@@ -316,6 +316,31 @@ func expression(p: &mut Parser, tokens: &list<Token>) (int, err) {
                 tasks.push(parse_task("anon-stmt-end", empty_token(), 0))
                 tasks.push(parse_task("anon-if-body", token, values.len()))
                 tasks.push(parse_task("expression", empty_token(), 1))
+            } else if token.1 == "invariant" && token_at(tokens, p.cursor.clone() + 1).1 == "{" {
+                in_for_top := false
+                if tasks.len() >= 2 && tasks[tasks.len() - 1].0 == "anon-block-close" &&
+                        tasks[tasks.len() - 2].0 == "anon-for-end" {
+                    in_for_top = true
+                    bstart := tasks[tasks.len() - 1].4.clone()
+                    for vi := bstart; vi < values.len(); vi = vi + 1 {
+                        if arena::get(&p.nodes, values[vi.clone()].clone() - p.base.clone()).0 != "invariant" {
+                            in_for_top = false
+                            break
+                        }
+                    }
+                }
+                inv_tok := take(p, tokens)
+                opener, open_err := expect(p, tokens, "{")
+                if open_err != noerr { return 0, open_err }
+                if !in_for_top {
+                    return 0, error("E104 %d..%d loop invariant must appear at the top of a for loop body ⇒ move invariant { ... } immediately after the opening { of the enclosing for loop",
+                            inv_tok.2, opener.3)
+                }
+                trivia(p, tokens)
+                tasks.push(parse_task("anon-stmt", empty_token(), 0))
+                tasks.push(parse_task("anon-stmt-end", empty_token(), 0))
+                tasks.push(parse_task("anon-invariant-end", inv_tok, values.len()))
+                tasks.push(parse_task("expression", empty_token(), 1))
             } else if token.1 == "for" {
                 take(p, tokens)
                 first := current(p, tokens)
@@ -396,6 +421,13 @@ func expression(p: &mut Parser, tokens: &list<Token>) (int, err) {
                     tasks.push(parse_task("expression", empty_token(), 1))
                 }
             }
+        } else if action == "anon-invariant-end" {
+            trivia(p, tokens)
+            close_tok, close_err := expect(p, tokens, "}")
+            if close_err != noerr { return 0, close_err }
+            expr_id := values[values.len() - 1].clone()
+            values = values.slice(0, task.4.clone())
+            values.push(node(p, "invariant", ("", "invariant", task.2.clone(), close_tok.3), [expr_id]))
         } else if action == "anon-stmt-end" {
             line_error := statement_end(p, tokens)
             if line_error != noerr { return 0, line_error }
@@ -1059,6 +1091,26 @@ func function_body_state(p: Parser, tokens: &list<Token>) (Parser, list<int>, er
             completed.push(node(&mut p, kind, task_token(frame), fields))
             continue
         }
+        if token.1 == "invariant" && token_at(tokens, p.cursor.clone() + 1).1 == "{" {
+            in_for_top := frame.0 == "for"
+            if in_for_top {
+                bstart := statements[statements.len() - 1].clone()
+                for ci := bstart; ci < children.len(); ci = ci + 1 {
+                    if arena::get(&p.nodes, children[ci.clone()].clone() - p.base.clone()).0 != "invariant" {
+                        in_for_top = false
+                        break
+                    }
+                }
+            }
+            inv_tok := take(&mut p, tokens)
+            inv_id, inv_err := parse_invariant_stmt(&mut p, tokens, inv_tok, in_for_top)
+            if inv_err != noerr { return Parser{cursor: 0, base: 0, nodes: []}, [], inv_err }
+            children.push(inv_id)
+            line_error := statement_end(&mut p, tokens)
+            if line_error != noerr { return Parser{cursor: 0, base: 0, nodes: []}, [], line_error }
+            trivia(&mut p, tokens)
+            continue
+        }
         if token.1 == "if" || token.1 == "for" {
             take(&mut p, tokens)
             base := children.len()
@@ -1478,10 +1530,77 @@ func law_declaration(p: &mut Parser, tokens: &list<Token>) (int, err) {
     return node(p, "law", name, children), noerr
 }
 
+func parse_invariant_stmt(p: &mut Parser, tokens: &list<Token>, inv_tok: Token, in_for_top: bool) (int, err) {
+    opener, open_err := expect(p, tokens, "{")
+    if open_err != noerr { return 0, open_err }
+    trivia(p, tokens)
+    expr_id, expr_err := proof_expression(p, tokens)
+    if expr_err != noerr { return 0, expr_err }
+    trivia(p, tokens)
+    close_tok, close_err := expect(p, tokens, "}")
+    if close_err != noerr { return 0, close_err }
+    if !in_for_top {
+        return 0, error("E104 %d..%d loop invariant must appear at the top of a for loop body ⇒ move invariant { ... } immediately after the opening { of the enclosing for loop",
+                inv_tok.2, close_tok.3)
+    }
+    return node(p, "invariant", ("", "invariant", inv_tok.2, close_tok.3), [expr_id]), noerr
+}
+
+func check_law_declaration(p: &mut Parser, tokens: &list<Token>, check_tok: Token) (int, err) {
+    name, name_error := named(p, tokens, "a law name")
+    if name_error != noerr { return 0, name_error }
+    children: list<int>
+    has_sig_binders := false
+    if current(p, tokens).1 == "(" {
+        has_sig_binders = true
+        take(p, tokens)
+        trivia(p, tokens)
+        if current(p, tokens).1 != ")" {
+            binders, binder_error := law_binders(p, tokens)
+            if binder_error != noerr { return 0, binder_error }
+            children = binders
+            trivia(p, tokens)
+        }
+        close_p, close_p_error := expect(p, tokens, ")")
+        if close_p_error != noerr { return 0, close_p_error }
+        trivia(p, tokens)
+    }
+    open, open_error := expect(p, tokens, "{")
+    if open_error != noerr { return 0, open_error }
+    trivia(p, tokens)
+    if !has_sig_binders && current(p, tokens).1 == "for" {
+        take(p, tokens)
+        binders, binder_error := law_binders(p, tokens)
+        if binder_error != noerr { return 0, binder_error }
+        children = binders
+        colon, problem := expect(p, tokens, ":")
+        if problem != noerr { return 0, problem }
+    }
+    goal, goal_error := expression(p, tokens)
+    if goal_error != noerr { return 0, goal_error }
+    children.push(goal)
+    trivia(p, tokens)
+    close, close_error := expect(p, tokens, "}")
+    if close_error != noerr { return 0, close_error }
+    saved := p.cursor.clone()
+    trivia(p, tokens)
+    if current(p, tokens).1 == "proof" {
+        ptok := take(p, tokens)
+        return 0, error("E302 %d..%d check law does not accept a static proof block ⇒ remove proof { ... } and run pleb test --vm, or use law for compile-time Lean proofs",
+                ptok.2, ptok.3)
+    }
+    p.cursor = saved
+    return node(p, "check-law", (name.0, name.1, check_tok.2, close.3), children), noerr
+}
+
 func declaration(p: &mut Parser, tokens: &list<Token>) (int, err) {
     token := take(p, tokens)
     if token.1 == "func" { return function(p, tokens) }
     if token.1 == "law" { return law_declaration(p, tokens) }
+    if token.1 == "check" && current(p, tokens).1 == "law" {
+        take(p, tokens)
+        return check_law_declaration(p, tokens, token)
+    }
     if token.1 == "struct" || token.1 == "choice" { return record_declaration(p, tokens, token.1) }
     if token.1 == "type" {
         name, name_error := declared_name(p, tokens)

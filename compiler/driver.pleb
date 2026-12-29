@@ -15,6 +15,9 @@ import project
 import standard_source
 import tooling
 import version
+import vm
+import vm_lower
+import vm_source
 
 import runtime/raw
 
@@ -190,12 +193,19 @@ func calls_image_for_target_with_opts(
     return backend::image_for_target_with_opts(units, target, opts)
 }
 
-# `build FILE [-o path] [-O0|-O1|-O2] [--no-cache] [--no-bce] [--no-rc-elide]
+# `build FILE [--vm [--seed N] [--fuel N] [--no-invariants]] [-o path]
+#  [-O0|-O1|-O2] [--no-cache] [--no-bce] [--no-rc-elide]
 #  [--bench-wrap-int] [-g] [-l dir]`
 func build_command(arguments: list<str>) err {
-    input  := ""
-    output := ""
-    opts   := default_dev_opts()
+    input              := ""
+    output             := ""
+    opts               := default_dev_opts()
+    explicit_opt       := false
+    vm_mode            := false
+    vm_seed            := 0
+    vm_fuel            := 0
+    enforce_invariants := true
+    saw_vm_flag        := ""
     search: list<str>
     for index := 0; index < arguments.len(); index = index + 1 {
         argument := arguments[index.clone()].clone()
@@ -211,8 +221,35 @@ func build_command(arguments: list<str>) err {
             index = index + 1
             continue
         }
+        if argument == "--vm" {
+            vm_mode = true
+            continue
+        }
+        if argument == "--no-invariants" {
+            enforce_invariants = false
+            saw_vm_flag = "--no-invariants"
+            continue
+        }
+        if argument == "--seed" || argument == "--fuel" {
+            following := arguments.get(index + 1)
+            if !following.is_some { return error("%s requires an integer", argument) }
+            raw_val := if following.is_some { following.value } else { "" }
+            parsed  := raw_val.to_int()
+            if !parsed.is_some { return error("%s requires a valid integer", argument) }
+            pval := if parsed.is_some { parsed.value } else { 0 }
+            if argument == "--seed" {
+                vm_seed = pval
+            } else {
+                if pval <= 0 { return error("--fuel must be positive") }
+                vm_fuel = pval
+            }
+            saw_vm_flag = argument
+            index = index + 1
+            continue
+        }
         next_opts, is_opt := parse_opt_flag(argument.clone(), opts.clone())
         if is_opt {
+            if argument == "-O0" || argument == "-O1" || argument == "-O2" { explicit_opt = true }
             opts = next_opts
             continue
         }
@@ -222,8 +259,98 @@ func build_command(arguments: list<str>) err {
         input = argument
     }
     if input == "" { return error("expected an input file") }
+    if !vm_mode && saw_vm_flag != "" { return error("%s requires --vm", saw_vm_flag) }
     if output == "" { output = without_extension(input.clone()) + paths::exe_suffix(backend::default_target()) }
+    if vm_mode {
+        vm_opts := if explicit_opt { opts } else { default_target_opts() }
+        return build_vm_file(input, output, search, vm_opts, vm_seed, vm_fuel, enforce_invariants)
+    }
     return build_file_with_opts(input, output, search, opts)
+}
+
+func build_vm_file(
+    input:              str,
+    output:             str,
+    search:             list<str>,
+    opts:               OptConfig,
+    seed:               int,
+    fuel:               int,
+    enforce_invariants: bool
+) err {
+    trimmed := paths::trimmed(output.clone())
+    name    := paths::base_name(trimmed.clone())
+    if name == "" || name == ".." || name == "." { return error("expected an output filename") }
+    dir    := paths::directory(trimmed.clone())
+    parent := if dir == "" { "." } else { dir }
+    if !io::exists(parent) { return error("%s: No such file or directory (os error 2)", output) }
+    units, problem := project::load(input, search)
+    if problem != noerr { return diagnostics::display(problem) }
+    protected := protect_sources(units.0.clone(), trimmed.clone())
+    if protected != noerr { return protected }
+    expansions, check_err := backend::check(units.clone())
+    if check_err != noerr { return diagnostics::display(check_err) }
+    entry := units.0[units.0.len() - 1].clone()
+    items, scan_err := format::declarations(entry.1)
+    if scan_err != noerr { return diagnostics::display(scan_err) }
+    found_main := false
+    for item in items {
+        if item.0 == "func main" { found_main = true }
+    }
+    if !found_main {
+        return diagnostics::display(
+                error("entry point missing. Define func main() err to build an executable."))
+    }
+    lowered, lerr := vm_lower::lower_graph(&units, enforce_invariants.clone(), false)
+    if lerr != noerr { return diagnostics::display(lerr) }
+    bytecode := vm::encode_program(&lowered.prog)
+    chunks   := vm::encode_hex_chunks(&bytecode, 2048)
+    nl       := str::newline()
+    vm_src   := str::join(nl.clone(), vm_source::lines()) + nl.clone()
+    e_lines: list<str> = [
+            "import std/process",
+            "import vm",
+            "",
+            "func main() err {",
+            "    args, aerr := process::args()",
+            "    if aerr != noerr { return aerr }",
+            "    chunks := [",
+    ]
+    for ch in chunks {
+        e_lines.push("        \"" + ch + "\",")
+    }
+    inv_lit := if enforce_invariants { "true" } else { "false" }
+    e_lines.push("    ]")
+    e_lines.push("    return vm::run_embedded_hex(chunks, " + seed.to_str() + ", " +
+            fuel.to_str() + ", " + inv_lit + ", args, " + raw::os().to_str() + ", " +
+            raw::arch().to_str() + ")")
+    e_lines.push("}")
+    entry_src := str::join(nl.clone(), e_lines) + nl
+    vm_path   := "/__pleb_vm_embedded__/vm.pleb"
+    ent_path  := "/__pleb_vm_embedded__/vm_entry.pleb"
+    vm_edges: list<(str, str)> = [
+            ("std/fmt", ""),
+            ("std/io", ""),
+            ("std/math", ""),
+            ("std/math/bits", ""),
+            ("std/process", ""),
+            ("std/str", ""),
+            ("std/process", ""),
+            ("vm", vm_path.clone()),
+    ]
+    vm_units := [
+            (vm_path.clone(), vm_src, 0, 6),
+            (ent_path.clone(), entry_src, 6, 8),
+    ]
+    vm_index: map<str, int>
+    vm_index.put(vm_path, 0)
+    vm_index.put(ent_path, 1)
+    vm_graph := (vm_units, vm_edges, vm_index)
+    image, build_error := backend::image_for_target_with_opts(vm_graph, backend::default_target(),
+            opts)
+    if build_error != noerr { return diagnostics::display(build_error) }
+    removed := io::remove(trimmed.clone())
+    if removed != noerr && io::exists(trimmed.clone()) { return error("%s: %s", trimmed, removed) }
+    return io::create_executable(trimmed, image)
 }
 
 # A path without its file's extension, as Rust's with_extension("").
@@ -532,9 +659,9 @@ func usage() list<str> {
             "  -V, --version",
             "  check [-v | --certificates | --lint] [--format text|json] <file.pleb>... | check --std",
             "  fmt <file.pleb>...",
-            "  build <file.pleb> [-o path] [-O0|-O1|-O2] [-g] [-l dir]",
-            "  run <file.pleb> [args...]",
-            "  test [--format text|json] [path...]",
+            "  build [--vm [--seed N] [--fuel N] [--no-invariants]] <file.pleb> [-o path] [-O0|-O1|-O2] [-g] [-l dir]",
+            "  run [--vm [--seed N] [--fuel N] [--no-invariants]] [-l dir] <file.pleb> [args...]",
+            "  test [--vm] [--seed N] [--cases N] [--fuel N] [--format text|json] [path...]",
             "  doc [path...] [--std] [--format html|json] [-o path]",
             "  lsp",
             "  init [--ai] [--claude] [directory | module-path]",

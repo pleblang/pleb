@@ -333,7 +333,8 @@ Pleb is a statically-typed, self-hosted systems/app language with minimal syntax
 - Only loop-free functions without `map` types can appear in `law` (`E209`/`E208`).
 - Test-like form: `law name(x: int) { pred(x) }` (optional `proof { auto }` synthesizes explicit `case`/`cases`/`done` certificates replayed by Lean `4.34.0`).
 - Explicit form: `case <bool_cond> { ... }`, `cases <var> { case <ctor> { ... } }`, `induct <var> { ... }` with `ih(...)`. Match exact guard shapes (`< 1` vs `>= 1`).
-- `pleb test` reports `PROVED` laws and `PASS`/`FAIL` runtime `test_*` functions together.
+- `pleb test` reports `PROVED` laws, `ENFORCED` VM `check law`s, and `PASS`/`FAIL` `test_*` functions.
+- Two-tier VM enforcement (`--vm`): `check law name(x: float, m: map<str, int>) { ... }` and top-of-`for` `invariant { cond }` run deterministically (canonical NaN, virtual clock, `--seed`, `--fuel`) and are never labeled `PROVED`.
 
 ## Minimal Working Example
 
@@ -355,7 +356,7 @@ func main() err {
 ```
 
 ## CLI & Modules (`pleb.toml` v2)
-- `pleb check [--lint|--certificates|--std] [--format json]`, `pleb build [-O0|-O1|-O2]`, `pleb run`, `pleb test [--format json]`, `pleb fmt`, `pleb lsp`, `pleb doc [--format json --std]`.
+- `pleb check [--lint|--certificates|--std] [--format json]`, `pleb build [--vm] [-O0|-O1|-O2]`, `pleb run [--vm]`, `pleb test [--vm] [--seed N] [--cases N] [--fuel N] [--format json]`, `pleb fmt`, `pleb lsp`, `pleb doc [--format json --std]`.
 - `pleb init [--ai] [--claude] <module>`, `pleb get <mod>@<ver>`, `pleb mod {tidy,verify,vendor,graph,why}`.
 """
 
@@ -457,6 +458,11 @@ def build_pkg_md(mod: dict) -> str:
         for lw in mod["laws"]:
             lines.append(f"- `law {lw['name']}` (L{lw['line']})")
         lines.append("")
+    if mod.get("check_laws"):
+        lines.append("## VM-Enforced Laws")
+        for lw in mod["check_laws"]:
+            lines.append(f"- `check law {lw['name']}` (L{lw['line']})")
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -493,7 +499,7 @@ def render_pkg_page(mod: dict, modules: list[dict]) -> str:
     ]
     outline = ['<aside class="sidebar-right">']
 
-    def add_section(sec_id: str, title: str, items: list[dict], is_law: bool = False):
+    def add_section(sec_id: str, title: str, items: list[dict], is_law: bool = False, is_check_law: bool = False):
         if not items:
             return
         center.append(f'<h2 id="{sec_id}">{title} ({len(items)})</h2>')
@@ -502,11 +508,12 @@ def render_pkg_page(mod: dict, modules: list[dict]) -> str:
             aid = f"{sec_id}-{it['name']}"
             outline.append(f'<a href="#{html.escape(aid)}">{html.escape(it["name"])}</a>')
             doc_html = f'<p style="margin:6px 0 8px">{html.escape(it["doc"])}</p>' if it["doc"] else ""
-            kind_badge = (
-                '<span class="badge badge-law">law</span>'
-                if is_law
-                else f'<span class="badge badge-kind">{html.escape(it["kind"])}</span>'
-            )
+            if is_law:
+                kind_badge = '<span class="badge badge-law">law</span>'
+            elif is_check_law:
+                kind_badge = '<span class="badge badge-kind">check law</span>'
+            else:
+                kind_badge = f'<span class="badge badge-kind">{html.escape(it["kind"])}</span>'
             center.append(
                 f'<div class="decl searchable" id="{html.escape(aid)}" data-search="{html.escape(it["name"] + " " + it["signature"])}">'
                 f'<div class="decl-head"><div>{kind_badge}<strong>{html.escape(it["name"])}</strong></div>'
@@ -519,6 +526,7 @@ def render_pkg_page(mod: dict, modules: list[dict]) -> str:
     add_section("constants", "Constants", mod["constants"])
     add_section("functions", "Functions", mod["functions"])
     add_section("laws", "Verified Laws", mod["laws"], is_law=True)
+    add_section("check-laws", "VM-Enforced Laws", mod.get("check_laws", []), is_check_law=True)
     center.append("</main>")
     outline.append("</aside>")
     body = f'<div class="layout-3col">{left}{"".join(center)}{"".join(outline)}</div>'

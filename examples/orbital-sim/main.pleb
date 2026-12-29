@@ -1,0 +1,214 @@
+# Flagship Demo A: Deterministic 2D Orbital & Elastic Collision Simulation.
+# Demonstrates bit-identical IEEE-754 float execution across native and `--vm`
+# runs, loop `invariant { ... }` enforcement, `std/math` (`sin`, `cos`, `sqrt`,
+# `atan2`, `hypot`, `is_finite`), `std/math/rand`, and `map<str, float>` telemetry.
+#
+# Usage:
+#   pleb run --vm --seed 1337 examples/orbital-sim/main.pleb
+#   pleb build --vm --seed 1337 examples/orbital-sim/main.pleb -o /tmp/orbital-vm
+#   pleb test --vm --seed 1337 examples/orbital-sim/orbital_test.pleb
+
+import std/io
+import std/math
+import std/math/rand
+
+struct Body {
+    name: str,
+    x:    float,
+    y:    float,
+    vx:   float,
+    vy:   float,
+    mass: float,
+}
+
+func safe_unit_x(vx: float, vy: float) float {
+    if !math::is_finite(vx.clone()) || !math::is_finite(vy.clone()) { return 1.0 }
+    d := math::hypot(vx.clone(), vy)
+    if !math::is_finite(d.clone()) || d <= 0.0 { return 1.0 }
+    r := vx / d
+    if !math::is_finite(r.clone()) { return 1.0 }
+    return math::clamp(r, -1.0, 1.0)
+}
+
+func safe_unit_y(vx: float, vy: float) float {
+    if !math::is_finite(vx.clone()) || !math::is_finite(vy.clone()) { return 0.0 }
+    d := math::hypot(vx, vy.clone())
+    if !math::is_finite(d.clone()) || d <= 0.0 { return 0.0 }
+    r := vy / d
+    if !math::is_finite(r.clone()) { return 0.0 }
+    return math::clamp(r, -1.0, 1.0)
+}
+
+func elastic_v1(m1: float, v1: float, m2: float, v2: float) float {
+    total := m1.clone() + m2.clone()
+    if !math::is_finite(total.clone()) || total <= 0.0 { return v1 }
+    res := ((m1 - m2.clone()) * v1 + 2.0 * m2 * v2) / total
+    if !math::is_finite(res.clone()) { return 0.0 }
+    return res
+}
+
+func elastic_v2(m1: float, v1: float, m2: float, v2: float) float {
+    total := m1.clone() + m2.clone()
+    if !math::is_finite(total.clone()) || total <= 0.0 { return v2 }
+    res := ((m2 - m1.clone()) * v2 + 2.0 * m1 * v1) / total
+    if !math::is_finite(res.clone()) { return 0.0 }
+    return res
+}
+
+func clamp_cell(pos: int, size: int) int {
+    if size <= 0 { return 0 }
+    if pos < 0 { return 0 }
+    if pos >= size { return size - 1 }
+    return pos
+}
+
+func total_energy(bodies: &list<Body>, g_const: float, soft: float) float {
+    ke := 0.0
+    pe := 0.0
+    n  := bodies.len()
+    for i := 0; i < n; i = i + 1 {
+        invariant { i >= 0 && i <= n && math::is_finite(ke.clone()) && math::is_finite(pe.clone()) }
+        bi := bodies[i.clone()].clone()
+        v2 := bi.vx.clone() * bi.vx.clone() + bi.vy.clone() * bi.vy.clone()
+        ke = ke + 0.5 * bi.mass.clone() * v2
+        for j := i + 1; j < n; j = j + 1 {
+            invariant { j >= 0 && j <= n && math::is_finite(pe.clone()) }
+            bj := bodies[j.clone()].clone()
+            dx := bj.x.clone() - bi.x.clone()
+            dy := bj.y.clone() - bi.y.clone()
+            d  := math::sqrt(dx.clone() * dx + dy.clone() * dy + soft.clone())
+            if d > 0.0 {
+                pe = pe - g_const.clone() * bi.mass.clone() * bj.mass / d
+            }
+        }
+    }
+    return ke + pe
+}
+
+func simulate(steps: int, seed: int) map<str, float> {
+    rng := rand::new(seed)
+    j1, e1 := rand::intn(&mut rng, 100)
+    j2, e2 := rand::intn(&mut rng, 100)
+    d1 := if e1 == noerr { math::from_int(j1 - 50) * 0.0005 } else { 0.0 }
+    d2 := if e2 == noerr { math::from_int(j2 - 50) * 0.0005 } else { 0.0 }
+
+    bodies := [
+            Body{name: "sol", x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, mass: 120.0},
+            Body{name: "terra", x: 1.0, y: 0.0, vx: d1, vy: 1.05, mass: 1.5},
+            Body{name: "luna", x: 0.0, y: 1.6, vx: -0.82, vy: d2, mass: 0.8},
+    ]
+    g_const := 0.01
+    soft    := 0.04
+    dt      := 0.01
+    bound   := 4.0
+    n       := bodies.len()
+    e0      := total_energy(&bodies, g_const.clone(), soft.clone())
+    bounces := 0
+
+    for step := 0; step < steps; step = step + 1 {
+        invariant { step >= 0 && step <= steps && bodies.len() == n && bounces >= 0 }
+        invariant { math::is_finite(bodies[1].x.clone()) && math::is_finite(bodies[1].y.clone()) }
+        for i := 0; i < n; i = i + 1 {
+            invariant { i >= 0 && i <= n }
+            ax := 0.0
+            ay := 0.0
+            bi := bodies[i.clone()].clone()
+            for j := 0; j < n; j = j + 1 {
+                invariant { j >= 0 && j <= n && math::is_finite(ax.clone()) && math::is_finite(ay.clone()) }
+                if i == j { continue }
+                bj := bodies[j.clone()].clone()
+                dx := bj.x - bi.x.clone()
+                dy := bj.y - bi.y.clone()
+                r2 := dx.clone() * dx.clone() + dy.clone() * dy.clone() + soft.clone()
+                r  := math::sqrt(r2.clone())
+                if r > 0.0 {
+                    inv_r3 := g_const.clone() * bj.mass / (r2 * r)
+                    ax = ax + dx * inv_r3.clone()
+                    ay = ay + dy * inv_r3
+                }
+            }
+            bodies[i.clone()].vx = bodies[i.clone()].vx.clone() + ax * dt.clone()
+            bodies[i.clone()].vy = bodies[i.clone()].vy.clone() + ay * dt.clone()
+        }
+        for i := 0; i < n; i = i + 1 {
+            invariant { i >= 0 && i <= n }
+            nx := bodies[i.clone()].x.clone() + bodies[i.clone()].vx.clone() * dt.clone()
+            ny := bodies[i.clone()].y.clone() + bodies[i.clone()].vy.clone() * dt.clone()
+            if nx > bound {
+                nx = bound.clone()
+                bodies[i.clone()].vx = 0.0 - math::abs(bodies[i.clone()].vx.clone())
+                bounces = bounces + 1
+            } else if nx < 0.0 - bound.clone() {
+                nx = 0.0 - bound.clone()
+                bodies[i.clone()].vx = math::abs(bodies[i.clone()].vx.clone())
+                bounces = bounces + 1
+            }
+            if ny > bound {
+                ny = bound.clone()
+                bodies[i.clone()].vy = 0.0 - math::abs(bodies[i.clone()].vy.clone())
+                bounces = bounces + 1
+            } else if ny < 0.0 - bound.clone() {
+                ny = 0.0 - bound.clone()
+                bodies[i.clone()].vy = math::abs(bodies[i.clone()].vy.clone())
+                bounces = bounces + 1
+            }
+            bodies[i.clone()].x = nx
+            bodies[i.clone()].y = ny
+        }
+    }
+
+    e1_val := total_energy(&bodies, g_const, soft)
+    phase  := math::atan2(bodies[1].y.clone(), bodies[1].x.clone())
+    trig   := math::sin(phase.clone()) * math::sin(phase.clone()) +
+            math::cos(phase.clone()) * math::cos(phase)
+    telemetry: map<str, float>
+    telemetry.put("energy_0", e0)
+    telemetry.put("energy_1", e1_val)
+    telemetry.put("terra_x", bodies[1].x.clone())
+    telemetry.put("terra_y", bodies[1].y.clone())
+    telemetry.put("trig_norm", trig)
+    telemetry.put("bounces", math::from_int(bounces))
+    return telemetry
+}
+
+func fmt_fixed(v: float) str {
+    s := v.to_str()
+    if s.len() > 8 { return s.slice(0, 8) }
+    return s
+}
+
+func main() err {
+    stats := simulate(400, 1337)
+    tx    := stats.get("terra_x")
+    ty    := stats.get("terra_y")
+    en    := stats.get("energy_1")
+    tn    := stats.get("trig_norm")
+    bn    := stats.get("bounces")
+    sx    := if tx.is_some { fmt_fixed(tx.value) } else { "0.0" }
+    sy    := if ty.is_some { fmt_fixed(ty.value) } else { "0.0" }
+    se    := if en.is_some { fmt_fixed(en.value) } else { "0.0" }
+    st    := if tn.is_some { fmt_fixed(tn.value) } else { "0.0" }
+    sb    := if bn.is_some { fmt_fixed(bn.value) } else { "0.0" }
+    return io::print("ORBITAL_DIGEST terra=(" + sx + "," + sy + ") energy=" + se +
+            " trig=" + st + " bounces=" + sb)
+}
+
+# Tier 1: static Lean 4.34.0-replayed proof (PROVED).
+law clamp_cell_safe(pos: int, size: int) {
+    if size <= 0 {
+        clamp_cell(pos, size) == 0
+    } else {
+        if pos < 0 {
+            clamp_cell(pos, size) == 0
+        } else {
+            if pos >= size {
+                clamp_cell(pos, size) == size - 1
+            } else {
+                clamp_cell(pos, size) == pos
+            }
+        }
+    }
+}
+proof {
+    auto
+}

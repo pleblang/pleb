@@ -499,6 +499,8 @@ func main() err {
     hud_wave  := -1
     hud_hp    := -1
     for !finished {
+        invariant { count >= 0 && gs.hp >= 0 && math::is_finite(gs.px.clone()) && math::is_finite(gs.py.clone()) }
+        invariant { gs.wave >= 1 && gs.score >= 0 && accum >= 0 }
         if max_frames > 0 && count >= max_frames { break }
         f0, fe0 := time::monotonic_ns()
         if fe0 != noerr {

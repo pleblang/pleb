@@ -298,6 +298,35 @@ Property-based and seeded tests generate random inputs and run your code against
 
 A Pleb `law` is not sampled or executed at runtime: the compiler checks the rule symbolically across *all* inputs (every integer, every list, every `choice` variant) at compile time, deterministically, with no generators or seeds. The trade-off is scope — laws only cover pure, loop-free functions, while loops, `map`, and I/O stay in `func test_*`.
 
+## Two-tier verification: `law` (`PROVED`) vs. `check law` & `invariant` (`ENFORCED`)
+
+Pleb keeps its trust boundary strict:
+
+- **Tier 1 (`law` -> `PROVED`)**: Compile-time, loop-free proofs replayed in **Lean `4.34.0`**. Rejects `float`/`map` (`E208`) and `for`-loop callees (`E209`).
+- **Tier 2 (`check law` & loop `invariant { ... }` -> `ENFORCED`)**: Executed deterministically on Pleb's IR VM (`pleb run --vm`, `pleb build --vm`, `pleb test --vm --seed S --cases N`). Supports `for` loops, IEEE-754 `float` (including edge cases `-0.0`, `+0.0`, `NaN`, `±Inf`, subnormals, large values), and insertion-ordered `map`s. Never labeled `PROVED` and never emits a Lean certificate.
+
+```pleb
+import std/math
+
+func safe_clamp(x: float) float {
+    if !math::is_finite(x.clone()) { return 0.0 }
+    return math::clamp(x, -1.0, 1.0)
+}
+
+func sum_bounded(n: int) int {
+    acc := 0
+    for i := 0; i < n; i = i + 1 {
+        invariant { i >= 0 && acc >= 0 }
+        acc = acc + i
+    }
+    return acc
+}
+
+check law safe_clamp_bounds(x: float) {
+    math::is_finite(safe_clamp(x.clone())) && math::abs(safe_clamp(x)) <= 1.0
+}
+```
+
 ## When the compiler asks for a proof
 
 For most bounds, branch, and `choice` rules like the ones above, you never need to write a proof. If you write a law that needs structural induction over a `list<T>`, lemma reuse, or a manual case split, the compiler reports `E204` and you can opt into explicit proof steps or certificate replay — see [Proofs](PROOFS.md).

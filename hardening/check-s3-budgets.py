@@ -25,6 +25,7 @@ TARGET_FILES = (
     "compiler/control.pleb",
     "compiler/ownership.pleb",
     "compiler/proofs.pleb",
+    "compiler/vm.pleb",
 )
 
 LOOP_RE = re.compile(r"^\s*for\s+([A-Za-z_][A-Za-z0-9_]*)\s*:=\s*0;\s*(.+?);\s*\1\s*=\s*\1\s*\+\s*1\s*\{")
@@ -294,6 +295,10 @@ ALLOWLIST = {
         "bounded_input",
         "Unwraps grouping parens; parser enforces nesting depth <= 48 << 64.",
     ),
+    ("compiler/vm.pleb", "run_state_loop"): (
+        "fail_closed",
+        "Fuel-bounded VM dispatch loop; calls tick_fuel() and traps fail-closed with fuel exhausted if loop ends.",
+    ),
     ("compiler/proofs.pleb", "auto_strip_mut"): (
         "bounded_input",
         "Unwraps grouping parens; parser enforces nesting depth <= 48 << 64.",
@@ -351,6 +356,7 @@ def has_fail_closed_guard(func_name: str, lines, start_line: int) -> bool:
         "E203" in body
         or "budget_exceeded(" in body
         or "tick(" in body
+        or "tick_fuel(" in body
         or "nesting_error(" in body
         or "expected_error(" in body
         or "if complete {" in body

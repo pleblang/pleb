@@ -15,7 +15,7 @@ func sqrt2() float { return 1.4142135623730951 }
 # IEEE-754 special values.
 func inf() float { return math::bits_to_float(9218868437227405312) }
 func neg_inf() float { return 0.0 - inf() }
-func nan() float { return math::bits_to_float(9221120237041090561) }
+func nan() float { return math::bits_to_float(9221120237041090560) }
 
 # Reinterprets a float as its unsigned 64-bit IEEE-754 bit pattern.
 func float_to_bits(x: float) int { return math::float_to_bits(x) }

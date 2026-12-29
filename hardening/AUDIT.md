@@ -2,6 +2,13 @@
 
 This guide documents the formal verification perimeter of the self-hosted Pleb compiler: what is claimed, what proves each claim, what is trusted, and where the formal proofs stop. The gaps listed in [Where the proofs stop](#where-the-proofs-stop) are the primary places for independent reviewers to inspect.
 
+## `v0.9.2-rc` Two-Tier Verification & Deterministic IR VM
+
+Starting in `v0.9.2-rc`, Pleb ships a self-hosted deterministic IR VM (`compiler/vm.pleb`, embedded into `compiler/vm_source.pleb` for standalone `pleb build --vm` binaries) alongside two strictly separated verification tiers:
+
+- **Tier 1 — Static `law` (`PROVED`):** Unchanged S2 trust boundary. `law` rejects `float`/`map` (`E208`) and `for`-loop callees (`E209`), synthesizes proof scripts, and emits certificates replayed independently by Lean `4.34.0` (`KernelCheck.lean`).
+- **Tier 2 — VM-enforced `check law` & `for`-loop `invariant { ... }` (`ENFORCED`):** Executed deterministically on the IR VM with canonical quiet NaN normalization (`0x7ff8000000000000`), no FMA contraction, deterministic virtual monotonic clock, `--seed <N>` PRNG and hash seeding, insertion-ordered `map` iteration, cooperative deterministic fibers, and fuel-bounded dispatch (`tick_fuel()`, audited by `hardening/check-s3-budgets.py`). `check law` rejects trailing `proof { ... }` blocks (`E302`), never emits a Lean certificate (`emit-certificates.py` matches only `^law\s+`), and reports `ENFORCED (vm, <N> runs, seed=<S>)` — never `PROVED`.
+
 ## Current `v0.9` Verification Summary
 
 Originally written at the `r10-audit-1` milestone and updated through `R11` and `v0.9`:

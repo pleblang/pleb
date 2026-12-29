@@ -20,7 +20,14 @@ For every law `L` and proof `Π` the checker accepts:
 
 > `L` is valid in the semantics of the language. I.e., every closed instance of `L` holds under the standard interpretation of the defined functions.
 
-The proof checker is restricted to the **loop-free fragment**: proofs and the functions they reason about are straight-line terms built from defined equations, `match`, and structural induction over `int`, `list`, and `choice`. No `for` may appear in a lawed function (E209). This restriction is what makes the fragment decidable and what the meta-proofs (S1) verify.
+The proof checker is restricted to the **loop-free fragment**: proofs and the functions they reason about are straight-line terms built from defined equations, `match`, and structural induction over `int`, `list`, and `choice`. No `for` may appear in a lawed function (E209), and `float`/`map` are rejected (E208). This restriction is what makes the fragment decidable and what the meta-proofs (S1) verify.
+
+### Two-Tier Verification Boundary (`v0.9.2-rc`)
+
+Pleb separates compile-time proofs from runtime/VM enforcement strictly:
+
+- **Tier 1 (`law` -> `PROVED`)**: Loop-free, pure compile-time proofs replayed by **Lean `4.34.0`**. `PROVED` and `pleb check --certificates` are reserved exclusively for Tier 1.
+- **Tier 2 (`check law` & `for`-loop `invariant { ... }` -> `ENFORCED`)**: Executed deterministically on the IR VM (`pleb run --vm`, `pleb build --vm`, `pleb test --vm`). Supports `for` loops, IEEE-754 `float` (canonical quiet NaN `0x7ff8000000000000`, no FMA contraction), and insertion-ordered `map`s. Tier 2 checks report `ENFORCED (vm, <N> runs, seed=<S>)` or a reproducible counterexample + trace and are **never** labeled `PROVED`.
 
 Soundness follows if:
 1. The reducer is strongly normalizing (termination, S3) and confluent (normal form unique).
@@ -55,6 +62,7 @@ A program that can fail cannot fail silently.
 - `pleb fmt` is a pure function of its input text. Same input, same output, every time, on every machine.
 - `pleb check` on the same input with the same compiler version produces the same diagnostics, in the same order.
 - Program execution is deterministic given the same inputs and the same OS-scheduling-irrelevant structure. (Thread scheduling is not controlled; the language forbids data races, so observation order of *shared* state is a non-issue because there is no shared state. Channel receive order is the channel's order.)
+- Under the **Deterministic IR VM (`--vm`)**, execution is bit-exact across platforms: canonical quiet NaN (`0x7ff8000000000000`) normalization after every float arithmetic op, no FMA contraction, deterministic virtual monotonic clock (`time::monotonic_ns`), `--seed <N>` PRNG and hash seeding, insertion-ordered `map` iteration, cooperative deterministic fiber scheduling, and bounded `--fuel <N>` instruction execution (trapping fail-closed with a call/step trace on exhaustion).
 
 ## S6 — No hidden state
 

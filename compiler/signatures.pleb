@@ -47,8 +47,8 @@ func qualify_type(ty: str, prefix: str, local_types: &map<str, int>) str {
 }
 
 func type_string_has_stored_ref(ty: str) bool {
-    bytes   := ty.bytes()
-    depth   := 0
+    bytes := ty.bytes()
+    depth := 0
     fn_mask: list<int>
     for index := 0; index < bytes.len(); index = index + 1 {
         value := bytes[index.clone()].clone()
@@ -115,7 +115,7 @@ func type_name_ext(
             index := work[work.len() - 1].1.clone()
             work.pop()
             child := node.4[index.clone()].clone()
-            last := node.4.len() - 1
+            last  := node.4.len() - 1
             if node.0 == "function-result" && index == last {
                 resolved = resolved + ")"
             } else if index != 0 {
@@ -188,14 +188,23 @@ func type_name_ext(
 
 # Called after type_name has validated the type and bounded alias expansion.
 # A function type describes a callable signature; its parameters are not stored loans.
-func has_stored_reference(nodes: &list<Node>, root: int, aliases: &map<str, int>,
-        allow_parameter_loan: bool) bool {
+func has_stored_reference(
+    nodes:                &list<Node>,
+    root:                 int,
+    aliases:              &map<str, int>,
+    allow_parameter_loan: bool
+) bool {
     empty_ext: map<str, str>
     return has_stored_reference_ext(nodes, root, aliases, &empty_ext, allow_parameter_loan)
 }
 
-func has_stored_reference_ext(nodes: &list<Node>, root: int, aliases: &map<str, int>,
-        ext_aliases: &map<str, str>, allow_parameter_loan: bool) bool {
+func has_stored_reference_ext(
+    nodes:                &list<Node>,
+    root:                 int,
+    aliases:              &map<str, int>,
+    ext_aliases:          &map<str, str>,
+    allow_parameter_loan: bool
+) bool {
     pending: list<TypeTask> = [("visit", root)]
     outer := allow_parameter_loan
     found := false
@@ -252,7 +261,10 @@ func has_stored_reference_ext(nodes: &list<Node>, root: int, aliases: &map<str, 
 
 # Collect type names before resolving any declaration, including
 # forward aliases. The map values are markers except in the alias table.
-func collect_declarations(nodes: &list<Node>, roots: &list<int>) (map<str, int>, map<str, int>, err) {
+func collect_declarations(
+    nodes: &list<Node>,
+    roots: &list<int>
+) (map<str, int>, map<str, int>, err) {
     names: map<str, int>
     declared: map<str, int>
     aliases: map<str, int>
@@ -269,9 +281,15 @@ func collect_declarations(nodes: &list<Node>, roots: &list<int>) (map<str, int>,
     return aliases, declared, noerr
 }
 
-func function_signature(nodes: &list<Node>, item: Node, aliases: &map<str, int>,
-        declared: &map<str, int>, builtin: &list<str>, ext_aliases: &map<str, str>,
-        ext_types: &map<str, str>) (Signature, err) {
+func function_signature(
+    nodes:       &list<Node>,
+    item:        Node,
+    aliases:     &map<str, int>,
+    declared:    &map<str, int>,
+    builtin:     &list<str>,
+    ext_aliases: &map<str, str>,
+    ext_types:   &map<str, str>
+) (Signature, err) {
     result, ret_public, ret_error := type_name_ext(nodes, item.4[1].clone(), aliases, declared,
             builtin, ext_aliases, ext_types)
     if ret_error != noerr { return ([], "", false), ret_error }
@@ -291,7 +309,7 @@ func function_signature(nodes: &list<Node>, item: Node, aliases: &map<str, int>,
         pending.pop()
         if task.2 >= params.len() { continue }
         parameter := params[task.2.clone()].clone()
-        binding := arena::get(nodes, parameter)
+        binding   := arena::get(nodes, parameter)
         if names_seen.get(binding.1.clone()).is_some {
             return ([], "", false), error("E002 duplicate parameter %s", binding.1)
         }
@@ -349,7 +367,7 @@ func collect_with_imports(
         pending.pop()
         if task.0 == "root" {
             if task.2 >= roots.len() { continue }
-            id := roots[task.2.clone()].clone()
+            id   := roots[task.2.clone()].clone()
             item := arena::get(nodes, id.clone())
             if task.2 < 9223372036854775807 { pending.push(("root", "", task.2 + 1, 0, 0)) }
             if item.0 == "alias" {
@@ -364,10 +382,21 @@ func collect_with_imports(
                         &builtin, ext_aliases, ext_types)
                 if problem != noerr { return signatures, annotations, problem }
                 signatures.put(item.1, signature)
+            } else if item.0 == "check-law" {
+                for cid in item.4.clone() {
+                    cn := arena::get(nodes, cid)
+                    if cn.0 == "parameter" && cn.4.len() > 0 {
+                        annotation := cn.4[0].clone()
+                        label, public, problem := type_name_ext(nodes, annotation.clone(), &aliases,
+                                &declared, &builtin, ext_aliases, ext_types)
+                        if problem != noerr { return signatures, annotations, problem }
+                        annotations.put(annotation, label)
+                    }
+                }
             }
             continue
         }
-        item := arena::get(nodes, task.2.clone())
+        item   := arena::get(nodes, task.2.clone())
         member := arena::get(nodes, item.4[task.3.clone()].clone())
         if task.0 == "field" {
             last := item.4.len() - 1
@@ -403,7 +432,7 @@ func collect_with_imports(
         } else if item.0 == "anonymous-function" {
             param_list := arena::get(nodes, item.4[0].clone())
             for param_id in param_list.4 {
-                param := arena::get(nodes, param_id)
+                param      := arena::get(nodes, param_id)
                 annotation := param.4[0].clone()
                 label, public, problem := type_name_ext(nodes, annotation.clone(), &aliases,
                         &declared, &builtin, ext_aliases, ext_types)

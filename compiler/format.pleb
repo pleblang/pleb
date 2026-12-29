@@ -278,6 +278,14 @@ func roles_of(tokens: &list<Token>) (list<str>, list<int>) {
         top := if depth > 0 { scopes[depth - 1].0.clone() } else { "" }
         previous := if index > 0 { token_of(tokens, index - 1) } else { ("newline", "", 0, 0) }
         line_start := previous.0 == "newline"
+        if depth == 0 && line_start && text == "check" &&
+                text_at(tokens, skip_trivia(tokens, index.clone() + 1)) == "law" {
+            starts.push(index.clone())
+            pending.push((0, "law"))
+            signature_next = true
+            index = skip_trivia(tokens, index + 1) + 1
+            continue
+        }
         if depth == 0 && line_start && declarations.contains(text.clone()) {
             starts.push(index.clone())
             if text == "import" { import_line = true }
@@ -340,6 +348,12 @@ func roles_of(tokens: &list<Token>) (list<str>, list<int>) {
         }
         if text == "," && binders == "after" {
             binders = "name"
+            index = index + 1
+            continue
+        }
+        if depth > 0 && text == "invariant" &&
+                text_at(tokens, skip_trivia(tokens, index.clone() + 1)) == "{" {
+            pending.push((depth.clone(), "body"))
             index = index + 1
             continue
         }
@@ -489,7 +503,7 @@ func order_of(keyword: str) int {
     if keyword == "import" { return 0 }
     if keyword == "const" { return 1 }
     if keyword == "func" { return 3 }
-    if keyword == "law" { return 4 }
+    if keyword == "law" || keyword == "check" { return 4 }
     return 2
 }
 
@@ -929,7 +943,11 @@ func declarations(source: str) (list<(str, int, int)>, err) {
         if section.0 == 0 { continue }
         keyword := starts[index.clone()].clone()
         name := skip_trivia(&tokens, keyword + 1)
-        label := text_at(&tokens, keyword) + " " + text_at(&tokens, name)
+        label := text_at(&tokens, keyword.clone()) + " " + text_at(&tokens, name.clone())
+        if text_at(&tokens, keyword) == "check" && text_at(&tokens, name.clone()) == "law" {
+            law_name := skip_trivia(&tokens, name + 1)
+            label = "check law " + text_at(&tokens, law_name)
+        }
         first := token_of(&tokens, section.2.clone())
         last := token_of(&tokens, section.3 - 1)
         result.push((label, first.2, last.3))
@@ -961,6 +979,24 @@ func law_items(source: str) (list<(str, int)>, err) {
     for start in starts {
         if text_at(&tokens, start.clone()) != "law" { continue }
         position := skip_trivia(&tokens, start + 1)
+        tok      := token_of(&tokens, position)
+        name     := tok.1
+        if name != "" { result.push((name, line_of_offset(&source, tok.2))) }
+    }
+    return result, noerr
+}
+
+# Each top-level check law name and its 1-indexed declaration line, in declaration order.
+func check_law_items(source: str) (list<(str, int)>, err) {
+    result: list<(str, int)>
+    tokens, lex_error := lexer::lex(source.clone())
+    if lex_error != noerr { return result, lex_error }
+    roles, starts := roles_of(&tokens)
+    for start in starts {
+        if text_at(&tokens, start.clone()) != "check" { continue }
+        kw2 := skip_trivia(&tokens, start + 1)
+        if text_at(&tokens, kw2.clone()) != "law" { continue }
+        position := skip_trivia(&tokens, kw2 + 1)
         tok      := token_of(&tokens, position)
         name     := tok.1
         if name != "" { result.push((name, line_of_offset(&source, tok.2))) }
