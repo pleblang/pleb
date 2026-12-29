@@ -141,6 +141,7 @@ func instr_reads(ins: &Instr) list<int> {
             op == "is_some" || op == "fneg" || op == "len-fast" {
         return [ins.2.clone()]
     }
+    if op == "invariant" { return [ins.1.clone()] }
     if op == "print" || op == "retag" { return [ins.3.clone()] }
     if op == "branch" || op == "branch-err" { return [ins.1.clone()] }
     if op == "store-ref" || op == "list-push-fast" || op == "bytes-push-fast" {
@@ -206,7 +207,7 @@ func remap_instr(ins: &Instr, slot_map: &list<int>, label_prefix: str) Instr {
                 label_prefix + at_str(&parts, 2)
         return (op, a, at_int(slot_map, b), at_int(slot_map, c), ntext, sl)
     }
-    if op == "const" || op == "str" || op == "fn-addr" || op == "clear" {
+    if op == "const" || op == "str" || op == "fn-addr" || op == "clear" || op == "invariant" {
         na := if a >= 0 { at_int(slot_map, a) } else { a }
         return (op, na, b, c, text, sl)
     }
@@ -261,7 +262,7 @@ func is_inlineable(fn: &Function) bool {
     for idx := 0; idx < code_len; idx = idx + 1 {
         ins := at_instr(&fn.4, idx.clone())
         op  := ins.0.clone()
-        if op == "addr" || op == "raw" || op == "store-ref" { return false }
+        if op == "addr" || op == "raw" || op == "store-ref" || op == "invariant" { return false }
         if op == "call" && ins.4 == fn.0 { return false }
         if op == "return" || op == "return-fast" {
             ret_count = ret_count + 1
@@ -1502,6 +1503,18 @@ func optimize_module(
         if cfg.0 >= 2 && cfg.3 {
             cur = elide_rc_and_unique(cur, runtime.clone(), is_checked.clone())
         }
+        cur = compact_slots(cur)
+        out.push(cur)
+    }
+    return out
+}
+
+func optimize_module_vm(functions: list<Function>, runtime: str) list<Function> {
+    work := inline_small(functions)
+    out: list<Function>
+    for fn in work {
+        cur := hoist_literals(fn, runtime.clone())
+        cur = fold_and_coalesce(cur)
         cur = compact_slots(cur)
         out.push(cur)
     }

@@ -109,38 +109,43 @@ Measuring the runtime cost of each Pleb safety guarantee on a solo unloaded Linu
 
 Reproducible measurements from `hardening/bench.py --pleb pleb --suite vm --samples 5 --json /tmp/pleb-vm-bench.json` comparing native `-O2`, native `-O0`, interpreted `pleb run --vm`, and standalone compiled VM binaries (`pleb build --vm`, with and without inline loop invariants active). Every `(workload, mode)` pair asserted **byte-for-byte identical `stdout`** against native execution (including IEEE-754 float output on `nbody` and `invariant_sim`).
 
-- **No-op `pleb run --vm` startup baseline (`vm_startup_ms`):** **`2.723 ms`** median (includes CLI launch, lowering a minimal `main()` to IR, and VM teardown).
-- **Methodology:** 5 timed samples per fast `(workload, mode)` pair (1 warmup + 5 timed builds for compiled modes); multi-second VM runs (`≥ 5.0 s`) record a single timed run alongside peak RSS via `/usr/bin/time`. `run-vm` runs in-process without emitting a native binary (`0.0 KB` output binary); `build-vm` bundles the self-contained deterministic IR VM runtime (`compiler/vm.pleb`) plus serialized `PLBVM01` bytecode into a static zero-libc ELF64 executable (`4.66–4.87 MiB`).
+- **No-op `pleb run --vm` startup baseline (`vm_startup_ms`):** **`2.764 ms`** median (includes CLI launch, lowering a minimal `main()` to IR, and VM teardown).
+- **Methodology:** 5 timed samples per fast `(workload, mode)` pair (1 warmup + 5 timed builds for compiled modes); multi-second VM runs (`≥ 5.0 s`) record a single timed run alongside peak RSS via `/usr/bin/time`. `run-vm` runs in-process without emitting a native binary (`0.0 KB` output binary); `build-vm` bundles the self-contained deterministic IR VM runtime (`compiler/vm.pleb`) plus serialized `PLBVM01` bytecode into a static zero-libc ELF64 executable (`5.26–5.46 MiB`).
 
 ### Execution Time (`median ms` / `p95 ms`) & Verified `stdout` Parity
 
 | Workload | `native-O2` ms | `native-O0` ms | `run-vm` ms | `build-vm` ms (inv on) | `build-vm-noinv` ms | `stdout` Parity |
 |---|---:|---:|---:|---:|---:|:---:|
-| `squares` | `0.581` / `0.687` | `0.643` / `0.665` | `933.886` / `956.450` | `875.181` / `879.220` | `874.965` / `965.434` | `OK` |
-| `filter` | `0.760` / `0.914` | `2.113` / `2.323` | `256.142` / `266.322` | `237.935` / `255.586` | `235.251` / `240.044` | `OK` |
-| `nbody` | `1.108` / `1.134` | `1,466.484` / `1,480.060` | `10,285.748` | `10,397.123` | `10,498.277` | `OK` |
-| `map_churn` | `11.735` / `12.459` | `12.867` / `13.637` | `1,042.419` / `1,092.981` | `1,079.290` / `1,107.780` | `1,021.633` / `1,041.167` | `OK` |
-| `json_roundtrip` | `70.334` / `73.183` | `96.317` / `104.030` | `13,448.833` | `13,864.115` | `13,473.253` | `OK` |
-| `sha256_throughput` | `2.478` / `2.524` | `8.805` / `9.212` | `5,030.299` | `4,612.955` / `5,700.178` | `4,897.261` / `5,009.602` | `OK` |
-| `zlib_decompress` | `54.919` / `55.102` | `933.821` / `1,010.685` | `277,337.133` | `300,704.867` | `295,921.345` | `OK` |
-| `invariant_sim` | `1.269` / `1.775` | `249.748` / `263.674` | `8,425.261` | `8,236.063` | `4,470.076` / `5,225.082` | `OK` |
+| `squares` | `0.696` / `0.926` | `0.647` / `0.664` | `170.728` / `179.730` | `138.485` / `138.905` | `139.083` / `157.234` | `OK` |
+| `filter` | `0.750` / `0.937` | `2.111` / `2.189` | `93.835` / `107.294` | `71.885` / `72.961` | `74.321` / `78.089` | `OK` |
+| `nbody` | `1.177` / `1.356` | `1,539.741` / `1,603.870` | `815.557` / `878.755` | `766.552` / `786.223` | `773.400` / `837.762` | `OK` |
+| `map_churn` | `11.510` / `11.931` | `13.705` / `13.792` | `382.006` / `416.320` | `337.442` / `356.297` | `336.608` / `352.241` | `OK` |
+| `json_roundtrip` | `72.678` / `75.061` | `100.459` / `101.925` | `8,007.638` | `7,603.139` | `7,587.254` | `OK` |
+| `sha256_throughput` | `2.125` / `2.501` | `9.825` / `10.910` | `2,381.612` / `2,386.711` | `2,096.248` / `2,117.675` | `2,081.746` / `2,110.645` | `OK` |
+| `zlib_decompress` | `61.104` / `64.672` | `966.574` / `974.481` | `39,992.547` | `39,768.018` | `40,101.450` | `OK` |
+| `invariant_sim` | `0.918` / `1.170` | `216.976` / `235.240` | `1,314.890` / `1,398.620` | `1,103.021` / `1,183.447` | `198.890` / `206.265` | `OK` |
 
 ### Warm Build Latency (`ms`), Peak RSS (`MiB`), and Binary Size (`KB`)
 
 | Workload | `native-O2` build / RSS / bin | `native-O0` build / RSS / bin | `run-vm` RSS | `build-vm` build / RSS / bin | `build-vm-noinv` build / RSS / bin |
 |---|---|---|---:|---|---|
-| `squares` | `24.6 ms` / `0.4 MiB` / `344.5 KB` | `22.2 ms` / `0.4 MiB` / `342.8 KB` | `10.4 MiB` | `44.7 ms` / `1.3 MiB` / `4,768.2 KB` | `44.3 ms` / `1.3 MiB` / `4,768.2 KB` |
-| `filter` | `29.2 ms` / `0.4 MiB` / `346.1 KB` | `23.6 ms` / `0.4 MiB` / `366.6 KB` | `13.0 MiB` | `49.9 ms` / `3.9 MiB` / `4,769.6 KB` | `47.3 ms` / `3.9 MiB` / `4,769.6 KB` |
-| `nbody` | `40.8 ms` / `0.4 MiB` / `389.5 KB` | `36.1 ms` / `0.4 MiB` / `390.0 KB` | `17.5 MiB` | `66.5 ms` / `8.4 MiB` / `4,772.8 KB` | `60.9 ms` / `8.3 MiB` / `4,772.8 KB` |
-| `map_churn` | `52.4 ms` / `0.8 MiB` / `389.2 KB` | `43.0 ms` / `0.8 MiB` / `382.8 KB` | `17.9 MiB` | `69.1 ms` / `8.9 MiB` / `4,773.8 KB` | `70.6 ms` / `8.9 MiB` / `4,773.8 KB` |
-| `json_roundtrip` | `46.4 ms` / `1.2 MiB` / `683.1 KB` | `40.0 ms` / `1.3 MiB` / `681.8 KB` | `100.3 MiB` | `410.1 ms` / `90.2 MiB` / `4,926.8 KB` | `387.8 ms` / `90.1 MiB` / `4,926.8 KB` |
-| `sha256_throughput` | `57.0 ms` / `0.4 MiB` / `455.8 KB` | `48.5 ms` / `0.4 MiB` / `444.4 KB` | `14.8 MiB` | `408.8 ms` / `4.7 MiB` / `4,844.6 KB` | `341.0 ms` / `4.7 MiB` / `4,844.6 KB` |
-| `zlib_decompress` | `47.5 ms` / `0.8 MiB` / `709.3 KB` | `38.7 ms` / `0.8 MiB` / `714.2 KB` | `480.4 MiB` | `535.4 ms` / `469.9 MiB` / `4,983.7 KB` | `574.3 ms` / `469.8 MiB` / `4,983.7 KB` |
-| `invariant_sim` | `62.9 ms` / `0.4 MiB` / `485.1 KB` | `56.9 ms` / `0.4 MiB` / `499.0 KB` | `15.8 MiB` | `320.8 ms` / `3.9 MiB` / `4,880.6 KB` | `325.7 ms` / `3.0 MiB` / `4,879.2 KB` |
+| `squares` | `26.0 ms` / `0.4 MiB` / `344.5 KB` | `23.7 ms` / `0.4 MiB` / `342.8 KB` | `10.9 MiB` | `52.1 ms` / `1.8 MiB` / `5,384.4 KB` | `52.5 ms` / `1.8 MiB` / `5,384.4 KB` |
+| `filter` | `31.9 ms` / `0.4 MiB` / `346.1 KB` | `26.6 ms` / `0.4 MiB` / `366.6 KB` | `13.2 MiB` | `54.7 ms` / `3.5 MiB` / `5,385.8 KB` | `54.3 ms` / `3.5 MiB` / `5,385.8 KB` |
+| `nbody` | `44.8 ms` / `0.4 MiB` / `389.5 KB` | `41.9 ms` / `0.4 MiB` / `390.0 KB` | `18.6 MiB` | `65.5 ms` / `8.9 MiB` / `5,388.0 KB` | `66.1 ms` / `8.9 MiB` / `5,388.0 KB` |
+| `map_churn` | `52.3 ms` / `0.8 MiB` / `389.2 KB` | `43.6 ms` / `0.8 MiB` / `382.8 KB` | `14.6 MiB` | `72.6 ms` / `5.1 MiB` / `5,389.3 KB` | `78.6 ms` / `5.1 MiB` / `5,389.3 KB` |
+| `json_roundtrip` | `49.8 ms` / `1.2 MiB` / `683.1 KB` | `43.0 ms` / `1.3 MiB` / `681.8 KB` | `22.4 MiB` | `381.5 ms` / `11.2 MiB` / `5,536.2 KB` | `411.5 ms` / `11.2 MiB` / `5,536.2 KB` |
+| `sha256_throughput` | `64.3 ms` / `0.4 MiB` / `455.8 KB` | `55.2 ms` / `0.4 MiB` / `444.4 KB` | `15.7 MiB` | `373.5 ms` / `4.3 MiB` / `5,458.2 KB` | `375.8 ms` / `4.4 MiB` / `5,458.2 KB` |
+| `zlib_decompress` | `50.7 ms` / `0.8 MiB` / `709.3 KB` | `43.6 ms` / `0.8 MiB` / `714.2 KB` | `39.1 MiB` | `474.0 ms` / `27.8 MiB` / `5,590.2 KB` | `490.7 ms` / `27.6 MiB` / `5,590.2 KB` |
+| `invariant_sim` | `52.4 ms` / `0.4 MiB` / `485.1 KB` | `45.5 ms` / `0.4 MiB` / `499.0 KB` | `16.8 MiB` | `315.7 ms` / `4.2 MiB` / `5,484.4 KB` | `282.3 ms` / `4.2 MiB` / `5,483.4 KB` |
 
 ### Key VM Takeaways
 1. **Byte-exact parity including IEEE-754 floats:** All 40 `(workload, mode)` combinations produced byte-for-byte identical `stdout`, including `nbody` (`20,000` coupled float steps), `invariant_sim` (`10,000` harmonic steps), `json_roundtrip`, `sha256_throughput`, and `zlib_decompress` (`1.8 MiB` RFC 1950 inflate + Adler-32).
-2. **Loop-invariant enforcement cost:** On `invariant_sim` (10,000 iterations evaluating `step >= 0 && step <= steps && math::is_finite(energy) && energy >= 0.0` on entry and every iteration), VM invariants add **`+84.2%` (`1.84×`, `4,470 ms -> 8,236 ms`)** and `+0.9 MiB` RSS; on workloads without loop invariants, `build-vm` and `build-vm-noinv` perform within noise (`±3–6%`). Native `-O2` elides loop invariants completely (`0%` runtime overhead, `1.269 ms`).
-3. **Standalone VM binary footprint & startup:** `build-vm` compiles cleanly in **`44–71 ms`** for core workloads (`321–574 ms` for multi-module stdlib workloads), producing a **`4.66–4.87 MiB`** static binary with zero external dependencies and **`1.3–8.9 MiB`** peak RSS on core workloads (lower than `run-vm` because the compiler front-end is not resident).
-4. **Native-vs.-VM tradeoff:** The pure-Pleb high-level value-based interpreter runs roughly **`90×–200×` slower** than native `-O2` on container/JSON workloads (`map_churn`, `json_roundtrip`) and **`7×–10×` slower** than native `-O0` on float-heavy `nbody`, making `--vm` ideal for deterministic replay, fuel-bounded sandboxing, `check law` / `invariant` enforcement, and cross-OS parity testing while native `-O2` handles production throughput.
-5. **Ring-buffer trace optimization:** Replacing per-instruction trace string clones and list slices with a fixed 16-slot integer ring buffer cut `squares`, `filter`, `nbody`, and `map_churn` VM execution times by **`1.46×–1.85×`** while preserving full trap step traces.
+2. **Pre-decoded flat VM & unboxed frames (`2.2×–22.5×` faster, up to `16.9×` lower RSS):** Running target-independent IR optimizations (`optimize::optimize_module_vm`) before bytecode encoding, unboxing active frame slots (`stags`/`sints`/`sflts`/`saux`) into local registers, packing root-slot refs (`<= -2`) with single-task `ref_base` reclamation, fixing double-retains in `finish_rt_values` and `vm_json_tokens`, fusing `op_cmp_branch` / folding `float_literal` / rewriting `"clone"` → `op_copy`, binding flat `ExecProg` arrays locally for `-O2` `list-get`, and keeping fuel/trace in local scalars transformed VM performance over the initial prototype:
+   - `nbody` (`build-vm`): `10,397.1 ms` → **`766.6 ms`** (**`13.56×` faster**; **`2.01×` faster than `native-O0`** at `1,539.7 ms`).
+   - `invariant_sim` (`build-vm-noinv`): `4,470.1 ms` → **`198.9 ms`** (**`22.48×` faster**; faster than `native-O0` at `217.0 ms`); with invariants active: `8,236.1 ms` → **`1,103.0 ms`** (**`7.47×` faster**).
+   - `zlib_decompress` (`build-vm`): `300,704.9 ms` → **`39,768.0 ms`** (**`7.56×` faster**), peak RSS **`469.9 MiB` → `27.8 MiB`** (**`16.9×` lower**).
+   - `json_roundtrip` (`build-vm`): `13,864.1 ms` → **`7,603.1 ms`** (**`1.82×` faster**), peak RSS **`90.2 MiB` → `11.2 MiB`** (**`8.05×` lower**).
+   - `squares` (`build-vm`): `875.2 ms` → **`138.5 ms`** (**`6.32×` faster**); `filter`: `237.9 ms` → **`71.9 ms`** (**`3.31×` faster**); `map_churn`: `1,079.3 ms` → **`337.4 ms`** (**`3.20×` faster**); `sha256_throughput`: `4,613.0 ms` → **`2,096.2 ms`** (**`2.20×` faster**).
+3. **Loop-invariant enforcement cost:** On `invariant_sim` (10,000 iterations evaluating `step >= 0 && step <= steps && math::is_finite(energy) && energy >= 0.0` on entry and every iteration), VM invariants run at `1,103.0 ms` vs. `198.9 ms` without invariants (`+904.1 ms`, dominated by `math::is_finite` float-bit checks inside the VM loop); on workloads without loop invariants, `build-vm` and `build-vm-noinv` perform identically within noise (`±3%`). Native `-O2` elides loop invariants completely (`0%` runtime overhead, `0.918 ms`).
+4. **Standalone VM binary footprint & startup:** `build-vm` compiles cleanly in **`52–79 ms`** for core workloads (`316–491 ms` for multi-module stdlib workloads), producing a **`5.26–5.46 MiB`** static binary with zero external dependencies and **`1.8–11.2 MiB`** peak RSS on core and JSON workloads (`27.8 MiB` on `zlib_decompress`).
+5. **Native-vs.-VM role split:** The optimized pure-Pleb value-based VM now beats native `-O0` on float-heavy loops (`nbody`, `invariant_sim` no-inv) and sits roughly **`30×–105×`** behind native `-O2` on container/JSON workloads (`squares` `199×`, `filter` `96×`, `map_churn` `29×`, `json_roundtrip` `105×`), making `--vm` practical for deterministic replay, fuel-bounded sandboxing, `check law` / `invariant` enforcement, and cross-OS parity testing while native `-O2` handles production throughput.

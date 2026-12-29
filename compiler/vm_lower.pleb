@@ -10,6 +10,7 @@ import checker
 import format
 import frontend
 import ir
+import optimize
 import parser
 import signatures
 import standard_source
@@ -496,7 +497,8 @@ func lower_graph(
                 &ext_choices[id.clone()], &type_maps[id.clone()], &all_module_prefixes,
                 &all_module_locals, emit_invariants.clone(), want_laws)
         if lerr != noerr { return empty_lowered(), lerr }
-        remapped := remap_fn_strings(lowered, &mstrs, &mut gstrs, &mut smap)
+        opt_fns  := optimize::optimize_module_vm(lowered, "rtmod.")
+        remapped := remap_fn_strings(opt_fns, &mstrs, &mut gstrs, &mut smap)
         for rf in remapped { raw_funcs.push(rf) }
     }
     entry_label := ir::label_name(entry_id.clone(), "main")
@@ -958,9 +960,8 @@ func run_check_laws(
             # Pre-populate the entry frame slots with generated arguments inside the same arena.
             if gen_vm.tasks.len() > 0 && gen_vm.tasks[0].frames.len() > 0 {
                 for av, ai in args.clone() {
-                    if ai < gen_vm.tasks[0].frames[0].slots.len() {
-                        vm::retain_val(&mut gen_vm, &av)
-                        gen_vm.tasks[0].frames[0].slots[ai] = av
+                    if ai < gen_vm.tasks[0].frames[0].stags.len() {
+                        vm::set_frame_slot(&mut gen_vm, 0, 0, ai, av)
                     }
                 }
             }
