@@ -1,4 +1,5 @@
 import std/io
+import std/math/bits
 import std/path
 import std/process
 import std/str
@@ -305,6 +306,36 @@ func getwd() (str, err) { return process::current_dir() }
 # Changes the current working directory.
 func chdir(dir_path: str) err { return os::chdir(dir_path) }
 
+# Tells whether a program can wait for a signal: it is one of the first 31, and neither SIGKILL nor SIGSTOP.
+func valid_signal(signal: int) bool {
+    return signal >= 1 && signal <= 31 && signal != 9 && signal != 19
+}
+
+# Returns signals as one number, with bit n - 1 for signal n.
+func signal_set(signals: &list<int>) (int, err) {
+    set := 0
+    for s in signals.clone() {
+        if !valid_signal(s.clone()) { return 0, error("os: cannot wait for signal %s", s.to_str()) }
+        set = bits::bit_or(set, bits::shl(1, s - 1))
+    }
+    return set, noerr
+}
+
+# Keeps signals, such as 15 for SIGTERM, from ending the process, so that wait_signal can wait for them. Call it
+# first in main: threads that run already are not covered. Child processes are not affected. Linux only.
+func catch_signals(signals: &list<int>) err {
+    set, problem := signal_set(signals)
+    if problem != noerr { return problem }
+    return os::catch_signals(set)
+}
+
+# Blocks the calling thread until one of the signals comes, and returns it. They must have been caught before.
+func wait_signal(signals: &list<int>) (int, err) {
+    set, problem := signal_set(signals)
+    if problem != noerr { return 0, problem }
+    return os::wait_signal(set)
+}
+
 # Returns the current OS process ID.
 func getpid() int { return os::pid() }
 
@@ -381,6 +412,26 @@ proof {
         done
     }
     case w >= 0 {
+        done
+    }
+}
+
+law kill_and_stop_cannot_be_caught {
+    !valid_signal(9) && !valid_signal(19) && !valid_signal(0) && valid_signal(1) &&
+            valid_signal(15) && !valid_signal(32)
+}
+proof {
+    done
+}
+
+law only_the_first_31_signals_can_be_caught {
+    for s: int: if s > 31 { !valid_signal(s) } else { true }
+}
+proof {
+    case s > 31 {
+        done
+    }
+    case s <= 31 {
         done
     }
 }

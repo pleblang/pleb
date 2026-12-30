@@ -1971,6 +1971,8 @@ func call(
             ("host/os", "file_size", "int|err", "str"),
             ("host/os", "chdir", "err", "str"),
             ("host/os", "pid", "int", ""),
+            ("host/os", "catch_signals", "err", "int"),
+            ("host/os", "wait_signal", "int|err", "int"),
             ("host/os", "write_bytes", "err", "str|list<byte>"),
             ("host/net", "tcp_listen", "int|int|err", "str|int|int"),
             ("host/net", "tcp_accept", "int|str|int|err", "int"),

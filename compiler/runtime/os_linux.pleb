@@ -103,6 +103,16 @@ func sys_dup3() int {
     return 292
 }
 
+func sys_rt_sigprocmask() int {
+    if raw::arch() == 1 { return 135 }
+    return 14
+}
+
+func sys_rt_sigtimedwait() int {
+    if raw::arch() == 1 { return 137 }
+    return 128
+}
+
 func sys_clone() int {
     if raw::arch() == 1 { return 220 }
     return 56
@@ -852,6 +862,9 @@ func spawn(path: int, list: int, capture: bool) int {
         report := raw::alloc(8)
         pid    := call5(sys_clone(), 17, 0, 0, 0, 0)
         if pid == 0 {
+            # The program gets the signal mask from before catch_signals: SIG_SETMASK (2).
+            mask := raw::load(raw::globals(), 1032)
+            if mask != 0 { call(sys_rt_sigprocmask(), 2, mask, 0, 8) }
             if capture {
                 dup_fd(null.clone(), 0)
                 dup_fd(out_write.clone(), 1)
@@ -1534,6 +1547,36 @@ func chdir(path_tag: int, path: int) (int, int) {
 
 func pid() (int, int) {
     return tag_int, raw::syscall(sys_getpid(), 0, 0, 0, 0, 0, 0)
+}
+
+# Blocks signals, so that they wait for wait_signal. set has bit n - 1 for signal n. Threads inherit the mask. The
+# one from before is kept at the address in [globals + 1032], for child processes. SIG_BLOCK is 0.
+func catch_signals(set_tag: int, set: int) (int, int) {
+    if set_tag == tag_big { return tag_err, message("bad signal set") }
+    g    := raw::globals()
+    sets := raw::alloc(16)
+    raw::store(sets.clone(), 0, 0)
+    raw::store(sets.clone(), 8, set)
+    res := call(sys_rt_sigprocmask(), 0, sets.clone() + 8, sets.clone(), 8)
+    if res < 0 || raw::load(g.clone(), 1032) != 0 {
+        raw::free(sets, 16)
+        return tag_err, if res < 0 { os_error(res) } else { 0 }
+    }
+    raw::store(g, 1032, sets)
+    return tag_err, 0
+}
+
+# Waits for one of the signals in set, and returns its number.
+func wait_signal(set_tag: int, set: int) (int, int, int, int) {
+    if set_tag == tag_big { return tag_int, 0, tag_err, message("bad signal set") }
+    mask := raw::alloc(8)
+    raw::store(mask.clone(), 0, set)
+    res := -4
+    # Stopping and going on interrupts it: EINTR (4).
+    for res == -4 { res = call(sys_rt_sigtimedwait(), mask.clone(), 0, 0, 8) }
+    raw::free(mask, 8)
+    if res < 0 { return tag_int, 0, tag_err, os_error(res) }
+    return tag_int, res, tag_err, 0
 }
 
 func write_bytes(path_tag: int, path: int, data_tag: int, data: int) (int, int) {

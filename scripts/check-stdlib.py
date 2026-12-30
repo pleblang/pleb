@@ -28,6 +28,7 @@ import gzip
 import math
 from pathlib import Path
 import shutil
+import signal
 import socket
 import ssl
 import struct
@@ -1262,6 +1263,72 @@ func main() err {
 '''
 
 
+# Waits for SIGHUP, SIGINT and SIGTERM, with threads around, and ends at the first that is not SIGHUP.
+SIGNALS_PLEB = r'''
+import std/io
+import std/os
+import std/process
+import std/str
+import std/sync
+
+func block_on(gate: channel<int>) err {
+    n, closed := gate.recv()
+    if closed != noerr { return noerr }
+    return error("received %s", n.to_str())
+}
+
+func main() err {
+    never := [9]
+    e1    := os::catch_signals(&never)
+    if e1 == noerr { return error("SIGKILL can't be caught") }
+    signals := [1, 2, 15]
+    e2      := os::catch_signals(&signals)
+    if e2 != noerr { return e2 }
+    # Once more changes nothing, not even for child processes.
+    e3 := os::catch_signals(&signals)
+    if e3 != noerr { return e3 }
+    gate := sync::channel<int>(0)
+    threads: list<handle<err>>
+    for i := 0; i < 8; i = i + 1 { threads.push(sync::spawn(block_on, gate.clone())) }
+    code, status, errors, e4 := process::output("cat", ["/proc/self/status"])
+    if e4 != noerr { return e4 }
+    if !str::contains(status, "SigBlk:" + str::tab() + "0000000000000000") { return error("a child inherited blocked signals") }
+    e5 := io::print("ready")
+    if e5 != noerr { return e5 }
+    for {
+        got, e6 := os::wait_signal(&signals)
+        if e6 != noerr { return e6 }
+        e7 := io::print("got " + got.to_str())
+        if e7 != noerr { return e7 }
+        if got != 1 { break }
+    }
+    e8 := gate.close()
+    if e8 != noerr { return e8 }
+    for h in threads {
+        e9 := h.join()
+        if e9 != noerr { return e9 }
+    }
+    return noerr
+}
+'''
+
+
+def check_signals(program: Path) -> None:
+    for last in (signal.SIGTERM, signal.SIGINT):
+        with subprocess.Popen([str(program)], stdout=subprocess.PIPE) as p:
+            try:
+                assert p.stdout.readline() == b"ready\n"
+                # Being stopped and going on must not look like a signal, or end the wait.
+                p.send_signal(signal.SIGSTOP)
+                p.send_signal(signal.SIGCONT)
+                for sig in (signal.SIGHUP, last):
+                    p.send_signal(sig)
+                    assert p.stdout.readline() == b"got %d\n" % sig
+                assert p.wait(10) == 0, f"{last.name} ended the process with {p.returncode}"
+            finally:
+                p.kill()
+
+
 def check_net_limits(program: Path) -> None:
     """Connecting takes no longer than asked, and a burst of connections fits in the listen queue."""
     def dial(port: int) -> tuple[str, float]:
@@ -2129,6 +2196,10 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. Signals that a program waits for
+        check_signals(build(compiler, SIGNALS_PLEB, "signals", tmp))
+        print("  [ok] signals")
 
         elapsed = time.monotonic() - t0
         print(

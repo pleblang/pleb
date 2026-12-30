@@ -1065,6 +1065,14 @@ func pid() (int, int) {
     return tag_int, 0
 }
 
+func catch_signals(set_tag: int, set: int) (int, int) {
+    return tag_err, message("host/os::catch_signals unsupported on macos")
+}
+
+func wait_signal(set_tag: int, set: int) (int, int, int, int) {
+    return tag_int, 0, tag_err, message("host/os::wait_signal unsupported on macos")
+}
+
 func write_bytes(path_tag: int, path: int, data_tag: int, data: int) (int, int) {
     return tag_err, message("host/os::write_bytes unsupported on macos")
 }

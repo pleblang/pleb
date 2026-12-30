@@ -750,6 +750,8 @@ func exports(name: str) list<(str, str)> {
                 ("file_size", "func(str) (int, err)"),
                 ("chdir", "func(str) err"),
                 ("pid", "func() int"),
+                ("catch_signals", "func(int) err"),
+                ("wait_signal", "func(int) (int, err)"),
                 ("write_bytes", "func(str, list<byte>) err")]
     } else if name == "host/net" {
         rows = [("tcp_listen", "func(str, int, int) (int, int, err)"),
