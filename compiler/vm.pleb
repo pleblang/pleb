@@ -93,18 +93,27 @@ const op_raw_bit_xor  = 44
 const op_raw_shl      = 45
 const op_raw_shr      = 46
 
-const op_rt_len   = 50
-const op_rt_index = 51
-const op_rt_push  = 52
-const op_rt_set   = 53
-const op_rt_f2b   = 54
-const op_rt_b2f   = 55
-const op_rt_i2f   = 56
-const op_rt_frem  = 57
-const op_rt_get   = 58
-const op_rt_put   = 59
+const op_rt_len         = 50
+const op_rt_index       = 51
+const op_rt_push        = 52
+const op_rt_set         = 53
+const op_rt_f2b         = 54
+const op_rt_b2f         = 55
+const op_rt_i2f         = 56
+const op_rt_frem        = 57
+const op_rt_get         = 58
+const op_rt_put         = 59
+const op_cmp_branch     = 60
+const op_rt_place_field = 61
+const op_rt_pop         = 62
+const op_rt_reverse     = 63
+const op_set_elem       = 64
+const op_ref_index      = 65
+const op_add_imm        = 66
+const op_cmp_imm_branch = 67
+const op_rt_json_scalar = 68
 
-const op_cmp_branch = 60
+const ref_field_stride = 1073741824
 
 # Pre-encoded binary operators
 const bop_add = 1
@@ -439,14 +448,14 @@ func op_name(op: int) str {
     if op == op_str { return "str" }
     if op == op_copy { return "copy" }
     if op == op_move { return "move" }
-    if op == op_binary { return "binary" }
+    if op == op_binary || op == op_add_imm { return "binary" }
     if op == op_not { return "not" }
     if op == op_neg { return "neg" }
     if op == op_addr { return "addr" }
     if op == op_load_ref { return "load-ref" }
-    if op == op_store_ref { return "store-ref" }
+    if op == op_store_ref || op == op_set_elem { return "store-ref" }
     if op == op_jump { return "jump" }
-    if op == op_branch || op == op_cmp_branch { return "branch" }
+    if op == op_branch || op == op_cmp_branch || op == op_cmp_imm_branch { return "branch" }
     if op == op_clear { return "clear" }
     if op == op_fn_addr { return "fn-addr" }
     if op == op_call { return "call" }
@@ -461,7 +470,8 @@ func op_name(op: int) str {
     if op == op_is_some { return "is_some" }
     if op == op_retag { return "retag" }
     if op == op_raw || (op >= op_raw_byte_val && op <= op_raw_shr) { return "raw" }
-    if op == op_rt || (op >= op_rt_len && op <= op_rt_put) { return "rt" }
+    if op == op_rt || (op >= op_rt_len && op <= op_rt_reverse) || op == op_ref_index ||
+            op == op_rt_json_scalar { return "rt" }
     if op == op_invariant { return "invariant" }
     return "nop"
 }
@@ -1368,18 +1378,84 @@ func encode_root_ref(tid: int, fi: int, slot: int) int {
     return -2 - (tid * 16777216 + fi * 4096 + slot)
 }
 
+func encode_field_ref(tid: int, fi: int, slot: int, fidx: int) int {
+    return -2 - ((fidx + 1) * ref_field_stride + tid * 16777216 + fi * 4096 + slot)
+}
+
+func unpack_neg_ref(rid: int) (int, int, int, int) {
+    packed := -2 - rid
+    fplus1 := packed / ref_field_stride
+    base   := packed % ref_field_stride
+    slot   := base % 4096
+    rem    := base / 4096
+    fi     := rem % 4096
+    tid    := rem / 4096
+    return tid, fi, slot, fplus1 - 1
+}
+
 func decode_ref(vm: &mut VmState, ref_id: int) (VmRef, bool) {
     empty := VmRef{task_id: 0, frame_idx: 0, slot_idx: 0, path: []}
     if ref_id <= -2 {
-        packed := -2 - ref_id
-        slot   := packed % 4096
-        rem    := packed / 4096
-        fi     := rem % 4096
-        tid    := rem / 4096
-        return VmRef{task_id: tid, frame_idx: fi, slot_idx: slot, path: []}, true
+        tid, fi, slot, fidx := unpack_neg_ref(ref_id)
+        path: list<PlaceStep>
+        if fidx >= 0 { path.push(PlaceStep{kind: 0, idx: fidx}) }
+        return VmRef{task_id: tid, frame_idx: fi, slot_idx: slot, path: path}, true
     }
     if ref_id < 0 || ref_id >= vm.refs.len() { return empty, false }
     return vm.refs[ref_id].clone(), true
+}
+
+func resolve_mut_container_fast(
+    vm:      &mut VmState,
+    ftag:    &list<int>,
+    fint:    &mut list<int>,
+    cur_tid: int,
+    cur_fi:  int,
+    rid:     int
+) int {
+    if rid > -2 { return -1 }
+    ttid, tfi, tslot, fidx := unpack_neg_ref(rid)
+    if ttid == cur_tid && tfi == cur_fi {
+        if tslot < 0 || tslot >= ftag.len() || ftag[tslot.clone()] != vtag_obj { return -1 }
+        root_oid := fint[tslot.clone()].clone()
+        if root_oid < 0 || root_oid >= vm.objs.len() { return -1 }
+        if vm.objs[root_oid.clone()].rc > 1 {
+            nid := clone_obj_cow(vm, root_oid.clone())
+            fint[tslot] = nid.clone()
+            root_oid = nid
+        }
+        if fidx < 0 { return root_oid }
+        if fidx >= vm.objs[root_oid.clone()].items.len() { return -1 }
+        child_oid := val_obj_id(&vm.objs[root_oid.clone()].items[fidx.clone()])
+        if child_oid < 0 || child_oid >= vm.objs.len() { return -1 }
+        if vm.objs[child_oid.clone()].rc > 1 {
+            ncid := clone_obj_cow(vm, child_oid.clone())
+            vm.objs[root_oid].items[fidx] = VmVal.v_obj(ncid.clone())
+            return ncid
+        }
+        return child_oid
+    }
+    if ttid < 0 || ttid >= vm.tasks.len() { return -1 }
+    if tfi < 0 || tfi >= vm.tasks[ttid.clone()].frames.len() { return -1 }
+    if tslot < 0 || tslot >= vm.tasks[ttid.clone()].frames[tfi.clone()].stags.len() { return -1 }
+    if vm.tasks[ttid.clone()].frames[tfi.clone()].stags[tslot.clone()] != vtag_obj { return -1 }
+    root_oid := vm.tasks[ttid.clone()].frames[tfi.clone()].sints[tslot.clone()].clone()
+    if root_oid < 0 || root_oid >= vm.objs.len() { return -1 }
+    if vm.objs[root_oid.clone()].rc > 1 {
+        nid := clone_obj_cow(vm, root_oid.clone())
+        replace_frame_obj_raw(vm, ttid, tfi, tslot, nid.clone())
+        root_oid = nid
+    }
+    if fidx < 0 { return root_oid }
+    if fidx >= vm.objs[root_oid.clone()].items.len() { return -1 }
+    child_oid := val_obj_id(&vm.objs[root_oid.clone()].items[fidx.clone()])
+    if child_oid < 0 || child_oid >= vm.objs.len() { return -1 }
+    if vm.objs[child_oid.clone()].rc > 1 {
+        ncid := clone_obj_cow(vm, child_oid.clone())
+        vm.objs[root_oid].items[fidx] = VmVal.v_obj(ncid.clone())
+        return ncid
+    }
+    return child_oid
 }
 
 func read_ref(vm: &mut VmState, ref_id: int) VmVal {
@@ -1986,15 +2062,15 @@ func json_escape_str(s: str) str {
 func vm_json_scalar_text(vm: &mut VmState, val: &VmVal) (str, err) {
     oid := val_obj_id(val)
     if oid < 0 || oid >= vm.objs.len() { return "", error("invalid json value") }
-    obj := vm.objs[oid].clone()
-    if obj.variant == 0 { return "null", noerr }
-    if obj.variant == 1 { return if as_bool(&obj.items[0]) { "true" } else { "false" }, noerr }
-    if obj.variant == 2 {
-        f := as_float(&obj.items[0])
+    tag_v := vm.objs[oid.clone()].variant.clone()
+    if tag_v == 0 { return "null", noerr }
+    if tag_v == 1 { return if as_bool(&vm.objs[oid].items[0]) { "true" } else { "false" }, noerr }
+    if tag_v == 2 {
+        f := as_float(&vm.objs[oid].items[0])
         if !math::is_finite(f.clone()) { return "", error("non-finite JSON number") }
         return f.to_str(), noerr
     }
-    if obj.variant == 3 { return json_escape_str(as_str(&obj.items[0])), noerr }
+    if tag_v == 3 { return json_escape_str(as_str(&vm.objs[oid].items[0])), noerr }
     return "", error("expected scalar JSON value")
 }
 
@@ -3549,7 +3625,18 @@ func compile_prog(prog: &VmProgram) ExecProg {
         fn_slots.push(scnt.clone())
         fn_res.push(prog.funcs[fi.clone()].result_count.clone())
         slot_reads: list<int>
-        for sri := 0; sri < scnt; sri = sri + 1 { slot_reads.push(0) }
+        slot_writes: list<int>
+        has_addr: list<bool>
+        cint_is: list<bool>
+        cint_val: list<int>
+        for sri := 0; sri < scnt; sri = sri + 1 {
+            slot_reads.push(0)
+            slot_writes.push(0)
+            has_addr.push(false)
+            cint_is.push(false)
+            cint_val.push(0)
+        }
+        pcnt := prog.funcs[fi.clone()].param_count.clone()
         is_jmp_tgt: list<bool>
         for jti := 0; jti < clen; jti = jti + 1 { is_jmp_tgt.push(false) }
         for qi := 0; qi < clen; qi = qi + 1 {
@@ -3568,6 +3655,7 @@ func compile_prog(prog: &VmProgram) ExecProg {
                     qop == op_addr || qop == op_load_ref || qop == op_to_str || qop == op_field ||
                     qop == op_variant || qop == op_is_some {
                 if qb >= 0 && qb < scnt { slot_reads[qb.clone()] = slot_reads[qb].clone() + 1 }
+                if qop == op_addr && qb >= 0 && qb < scnt { has_addr[qb.clone()] = true }
             } else if qop == op_print || qop == op_retag {
                 if qc >= 0 && qc < scnt { slot_reads[qc.clone()] = slot_reads[qc].clone() + 1 }
             } else if qop == op_call_indirect || qop == op_invariant {
@@ -3579,11 +3667,36 @@ func compile_prog(prog: &VmProgram) ExecProg {
                 if qb >= 0 && qb < scnt { slot_reads[qb.clone()] = slot_reads[qb].clone() + 1 }
                 if qc >= 0 && qc < scnt { slot_reads[qc.clone()] = slot_reads[qc].clone() + 1 }
             }
+            if qop == op_const && qb == tag_int && qa >= 0 && qa < scnt {
+                cint_is[qa.clone()] = true
+                cint_val[qa.clone()] = qc.clone()
+            }
+            if qop == op_const || qop == op_str || qop == op_fn_addr || qop == op_copy ||
+                    qop == op_move || qop == op_binary || qop == op_not || qop == op_neg ||
+                    qop == op_addr || qop == op_load_ref || qop == op_print || qop == op_to_str ||
+                    qop == op_record || qop == op_field || qop == op_variant ||
+                    qop == op_is_some || qop == op_retag || qop == op_clear {
+                if qa >= 0 && qa < scnt { slot_writes[qa.clone()] = slot_writes[qa].clone() + 1 }
+            } else if qop == op_raw && qa >= 0 && qa < scnt {
+                slot_writes[qa.clone()] = slot_writes[qa].clone() + 1
+            } else if qop == op_call || qop == op_call_indirect || qop == op_rt {
+                for wk := 0; wk < qc; wk = wk + 1 {
+                    ws := qb.clone() + wk
+                    if ws >= 0 && ws < scnt { slot_writes[ws.clone()] = slot_writes[ws].clone() + 1 }
+                }
+            }
             for qsi := 0; qsi < qins.slots.len(); qsi = qsi + 1 {
                 qs := qins.slots[qsi.clone()].clone()
                 if qs >= 0 && qs < scnt { slot_reads[qs.clone()] = slot_reads[qs].clone() + 1 }
             }
         }
+        is_imm_int: list<bool>
+        for sri := 0; sri < scnt; sri = sri + 1 {
+            ok_imm := sri >= pcnt && cint_is[sri.clone()] && slot_writes[sri.clone()] == 1 &&
+                    !has_addr[sri.clone()]
+            is_imm_int.push(ok_imm)
+        }
+        skip_next_clear := false
         for ii := 0; ii < clen; ii = ii + 1 {
             ins    := prog.funcs[fi.clone()].code[ii.clone()].clone()
             op     := ins.op.clone()
@@ -3598,8 +3711,25 @@ func compile_prog(prog: &VmProgram) ExecProg {
             s0     := if sl_len > 0 { ins.slots[0].clone() } else { 0 }
             s1     := if sl_len > 1 { ins.slots[1].clone() } else { 0 }
             s2     := if sl_len > 2 { ins.slots[2].clone() } else { 0 }
-            if op == op_binary {
+            if skip_next_clear {
+                skip_next_clear = false
+                op = op_nop
+            } else if op == op_binary {
                 id = encode_bop(tx.clone())
+                if id == bop_add || id == bop_sub {
+                    if ic >= 0 && ic < scnt && is_imm_int[ic.clone()] {
+                        cv := cint_val[ic.clone()].clone()
+                        if id == bop_add || cv > -9223372036854775807 {
+                            op = op_add_imm
+                            ic = if id == bop_add { cv } else { 0 - cv }
+                        }
+                    } else if id == bop_add && ib >= 0 && ib < scnt && is_imm_int[ib.clone()] {
+                        cv := cint_val[ib.clone()].clone()
+                        op = op_add_imm
+                        ib = ic.clone()
+                        ic = cv
+                    }
+                }
             } else if op == op_const {
                 if ib == tag_bool {
                     ic = if ic != 0 { 1 } else { 0 }
@@ -3643,6 +3773,35 @@ func compile_prog(prog: &VmProgram) ExecProg {
                             }
                         }
                     }
+                } else if tx == "json_scalar_text" && sl_len == 1 && ic == 2 {
+                    op = op_rt_json_scalar
+                } else if tx == "index" && sl_len == 2 && ic == 1 && ii > 0 &&
+                        !is_jmp_tgt[ii.clone()] && s0 >= 0 && s0 < scnt && s0 != s1 &&
+                        slot_reads[s0.clone()] == 1 {
+                    pidx := ic_op.len() - 1
+                    if ic_op[pidx.clone()] == op_load_ref && ic_a[pidx.clone()] == s0 {
+                        step_adv := 2
+                        if ii + 1 < clen && !is_jmp_tgt[ii.clone() + 1] {
+                            nins := prog.funcs[fi.clone()].code[ii.clone() + 1].clone()
+                            if nins.op == op_clear && nins.a == s0 {
+                                step_adv = 3
+                            }
+                        }
+                        if (step_adv == 3 && slot_writes[s0.clone()] == 2) ||
+                                (step_adv == 2 && slot_writes[s0.clone()] == 1) {
+                            if step_adv == 3 { skip_next_clear = true }
+                            ic_op[pidx.clone()] = op_ref_index
+                            ic_a[pidx.clone()] = ic_b[pidx.clone()].clone()
+                            ic_b[pidx.clone()] = ib.clone()
+                            ic_c[pidx.clone()] = s1.clone()
+                            ic_d[pidx] = step_adv
+                            op = op_nop
+                        } else {
+                            op = op_rt_index
+                        }
+                    } else {
+                        op = op_rt_index
+                    }
                 } else if ic <= 1 {
                     if tx == "len" && sl_len == 1 { op = op_rt_len }
                     else if tx == "index" && sl_len == 2 { op = op_rt_index }
@@ -3650,10 +3809,25 @@ func compile_prog(prog: &VmProgram) ExecProg {
                     else if tx == "put" && sl_len == 3 { op = op_rt_put }
                     else if tx == "push_item" && sl_len == 2 { op = op_rt_push }
                     else if tx == "bytes_set" && sl_len == 3 { op = op_rt_set }
+                    else if tx == "place_field" && sl_len == 2 { op = op_rt_place_field }
+                    else if tx == "pop_item" && sl_len == 1 { op = op_rt_pop }
+                    else if tx == "reverse" && sl_len == 1 { op = op_rt_reverse }
                     else if tx == "float_to_bits" && sl_len == 1 { op = op_rt_f2b }
                     else if tx == "bits_to_float" && sl_len == 1 { op = op_rt_b2f }
                     else if tx == "int_to_float" && sl_len == 1 { op = op_rt_i2f }
                     else if tx == "float_rem" && sl_len == 2 { op = op_rt_frem }
+                }
+            } else if op == op_store_ref && ii > 0 && !is_jmp_tgt[ii.clone()] && ia >= 0 &&
+                    ia < scnt && slot_reads[ia.clone()] == 1 {
+                pidx := ic_op.len() - 1
+                if ic_op[pidx.clone()] == op_rt && ic_text[pidx.clone()] == "place_index" &&
+                        ic_c[pidx.clone()] == 1 && ic_sl_len[pidx.clone()] == 2 &&
+                        ic_b[pidx.clone()] == ia {
+                    ic_op[pidx.clone()] = op_set_elem
+                    ic_a[pidx.clone()] = ic_s0[pidx.clone()].clone()
+                    ic_b[pidx.clone()] = ic_s1[pidx.clone()].clone()
+                    ic_c[pidx] = ib.clone()
+                    op = op_nop
                 }
             } else if op == op_branch && ii > 0 && !is_jmp_tgt[ii.clone()] && ia >= 0 && ia <
                     scnt &&
@@ -3664,11 +3838,19 @@ func compile_prog(prog: &VmProgram) ExecProg {
                     if pbop >= bop_eq && pbop <= bop_ge {
                         lhs := ic_b[pidx.clone()].clone()
                         rhs := ic_c[pidx.clone()].clone()
-                        ic_op[pidx.clone()] = op_cmp_branch
-                        ic_a[pidx.clone()] = lhs
-                        ic_b[pidx.clone()] = rhs
-                        ic_c[pidx.clone()] = ib.clone()
-                        ic_s0[pidx] = ic.clone()
+                        if rhs >= 0 && rhs < scnt && is_imm_int[rhs.clone()] {
+                            ic_op[pidx.clone()] = op_cmp_imm_branch
+                            ic_a[pidx.clone()] = lhs
+                            ic_b[pidx.clone()] = cint_val[rhs].clone()
+                            ic_c[pidx.clone()] = ib.clone()
+                            ic_s0[pidx] = ic.clone()
+                        } else {
+                            ic_op[pidx.clone()] = op_cmp_branch
+                            ic_a[pidx.clone()] = lhs
+                            ic_b[pidx.clone()] = rhs
+                            ic_c[pidx.clone()] = ib.clone()
+                            ic_s0[pidx] = ic.clone()
+                        }
                     }
                 }
             }
@@ -3846,19 +4028,22 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
             trigger_trap(&mut vm, "pc", "vm trap: instruction pointer out of range")
             break
         }
-        gpc   := code_base.clone() + pc.clone()
-        op    := ic_op[gpc.clone()].clone()
-        ins_a := ic_a[gpc.clone()].clone()
-        ins_b := ic_b[gpc.clone()].clone()
-        ins_c := ic_c[gpc.clone()].clone()
-        tr0 = tr1
-        tr1 = tr2
-        tr2 = tr3
-        tr3 = tr4
-        tr4 = tr5
-        tr5 = tr6
-        tr6 = tr7
-        tr7 = (cur_fn.clone() * 1048576 + pc.clone()) * 256 + op.clone()
+        gpc    := code_base.clone() + pc.clone()
+        op     := ic_op[gpc.clone()].clone()
+        ins_a  := ic_a[gpc.clone()].clone()
+        ins_b  := ic_b[gpc.clone()].clone()
+        ins_c  := ic_c[gpc.clone()].clone()
+        tr_val := bits::bit_or(bits::shl(bits::bit_or(bits::shl(cur_fn.clone(), 20), pc.clone()),
+                8), op.clone())
+        tr_idx := bits::bit_and(tr_cnt.clone(), 7)
+        if tr_idx == 0 { tr0 = tr_val }
+        else if tr_idx == 1 { tr1 = tr_val }
+        else if tr_idx == 2 { tr2 = tr_val }
+        else if tr_idx == 3 { tr3 = tr_val }
+        else if tr_idx == 4 { tr4 = tr_val }
+        else if tr_idx == 5 { tr5 = tr_val }
+        else if tr_idx == 6 { tr6 = tr_val }
+        else { tr7 = tr_val }
         tr_cnt = tr_cnt + 1
         if op == op_copy {
             if ins_a != ins_b {
@@ -4100,6 +4285,25 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
             }
             pc = pc + 1
             continue
+        } else if op == op_add_imm {
+            if ftag[ins_b.clone()] == tag_int {
+                res_i := fint[ins_b].clone() + ins_c.clone()
+                old_t := ftag[ins_a.clone()].clone()
+                old_i := fint[ins_a.clone()].clone()
+                if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                if old_t == tag_str || old_t == tag_err { faux[ins_a.clone()] = VmVal.v_unit }
+                if old_t != tag_int { ftag[ins_a.clone()] = tag_int }
+                fint[ins_a] = res_i
+            } else {
+                lv := pack_slot_val(ftag[ins_b.clone()].clone(), fint[ins_b.clone()].clone(),
+                        fflt[ins_b.clone()].clone(), &faux[ins_b])
+                rv  := VmVal.v_int(ins_c)
+                res := eval_binary(&mut vm, bop_add, &lv, &rv)
+                if vm.trapped { break }
+                slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux, ins_a, res)
+            }
+            pc = pc + 1
+            continue
         } else if op == op_jump {
             pc = ins_a
             continue
@@ -4150,6 +4354,36 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                         &faux[ins_a])
                 rv := pack_slot_val(rt, fint[ins_b.clone()].clone(), fflt[ins_b.clone()].clone(),
                         &faux[ins_b])
+                if bop == bop_eq {
+                    taken = vals_equal(&mut vm, &lv, &rv)
+                } else if bop == bop_ne {
+                    taken = !vals_equal(&mut vm, &lv, &rv)
+                } else {
+                    res := eval_binary(&mut vm, bop, &lv, &rv)
+                    if vm.trapped { break }
+                    taken = as_bool(&res)
+                }
+            }
+            pc = if taken { ins_c } else { no_pc }
+            continue
+        } else if op == op_cmp_imm_branch {
+            lt    := ftag[ins_a.clone()].clone()
+            bop   := ic_d[gpc.clone()].clone()
+            no_pc := ic_s0[gpc].clone()
+            taken := false
+            if lt == tag_int {
+                ln := fint[ins_a].clone()
+                rn := ins_b.clone()
+                if bop == bop_lt { taken = ln < rn }
+                else if bop == bop_le { taken = ln <= rn }
+                else if bop == bop_gt { taken = ln > rn }
+                else if bop == bop_ge { taken = ln >= rn }
+                else if bop == bop_eq { taken = ln == rn }
+                else if bop == bop_ne { taken = ln != rn }
+            } else {
+                lv := pack_slot_val(lt, fint[ins_a.clone()].clone(), fflt[ins_a.clone()].clone(),
+                        &faux[ins_a])
+                rv := VmVal.v_int(ins_b)
                 if bop == bop_eq {
                     taken = vals_equal(&mut vm, &lv, &rv)
                 } else if bop == bop_ne {
@@ -4276,6 +4510,7 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 fint[ins_b] = n
             }
             pc = pc + 1
+            continue
         } else if op == op_rt_index {
             s0 := ic_s0[gpc.clone()].clone()
             s1 := ic_s1[gpc].clone()
@@ -4343,6 +4578,97 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 }
                 pc = pc + 1
             }
+            continue
+        } else if op == op_ref_index {
+            step_adv := ic_d[gpc].clone()
+            done_ri  := false
+            if ftag[ins_a.clone()] == tag_ref && fint[ins_a.clone()] <= -2 {
+                ttid, tfi, tslot, fidx := unpack_neg_ref(fint[ins_a].clone())
+                root_t   := -1
+                root_oid := -1
+                if ttid == cur_tid && tfi == cur_fi {
+                    if tslot >= 0 && tslot < ftag.len() {
+                        root_t = ftag[tslot.clone()].clone()
+                        root_oid = fint[tslot].clone()
+                    }
+                } else if ttid >= 0 && ttid < vm.tasks.len() && tfi >= 0 &&
+                        tfi < vm.tasks[ttid.clone()].frames.len() && tslot >= 0 &&
+                        tslot < vm.tasks[ttid.clone()].frames[tfi.clone()].stags.len() {
+                    root_t = vm.tasks[ttid.clone()].frames[tfi.clone()].stags[tslot.clone()].clone()
+                    root_oid = vm.tasks[ttid.clone()].frames[tfi.clone()].sints[tslot].clone()
+                }
+                if root_t == vtag_obj && root_oid >= 0 && root_oid < vm.objs.len() {
+                    oid := root_oid.clone()
+                    if fidx >= 0 {
+                        if fidx < vm.objs[root_oid.clone()].items.len() {
+                            oid = val_obj_id(&vm.objs[root_oid].items[fidx])
+                        } else {
+                            oid = -1
+                        }
+                    }
+                    if oid >= 0 && oid < vm.objs.len() {
+                        okind := vm.objs[oid.clone()].kind.clone()
+                        if okind == tag_bytes && ftag[ins_c.clone()] == tag_int {
+                            idx := fint[ins_c].clone()
+                            if idx < 0 || idx >= vm.objs[oid.clone()].bytes.len() {
+                                trigger_trap(&mut vm, "bounds", "index out of bounds")
+                                break
+                            }
+                            bv    := bits::byte_to_int(vm.objs[oid].bytes[idx].clone())
+                            old_t := ftag[ins_b.clone()].clone()
+                            old_i := fint[ins_b.clone()].clone()
+                            if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                            if old_t == tag_str || old_t == tag_err {
+                                faux[ins_b.clone()] = VmVal.v_unit
+                            }
+                            if old_t != tag_byte { ftag[ins_b.clone()] = tag_byte }
+                            fint[ins_b.clone()] = bv
+                            pc = pc + step_adv
+                            done_ri = true
+                        } else if (okind == tag_list || okind == tag_tuple) &&
+                                ftag[ins_c.clone()] == tag_int {
+                            idx := fint[ins_c.clone()].clone()
+                            if idx < 0 || idx >= vm.objs[oid.clone()].items.len() {
+                                trigger_trap(&mut vm, "bounds", "index out of bounds")
+                                break
+                            }
+                            ev := vm.objs[oid].items[idx].clone()
+                            retain_val(&mut vm, &ev)
+                            slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux,
+                                    ins_b.clone(), ev)
+                            pc = pc + step_adv
+                            done_ri = true
+                        }
+                    }
+                }
+            }
+            if !done_ri {
+                rid := if ftag[ins_a.clone()] == tag_ref { fint[ins_a].clone() } else { -1 }
+                kv  := pack_slot_val(ftag[ins_c.clone()].clone(), fint[ins_c.clone()].clone(),
+                        fflt[ins_c.clone()].clone(), &faux[ins_c])
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc.clone()
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].stags = ftag
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sints = fint
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sflts = fflt
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].saux = faux
+                ftag = []
+                fint = []
+                fflt = []
+                faux = []
+                has_frame = false
+                coll := read_ref(&mut vm, rid)
+                if vm.trapped { break }
+                rargs := [coll, kv]
+                vm.fuel = fuel_left.clone()
+                vm.steps = steps_done.clone()
+                vm.virtual_ns = base_vns.clone() + steps_done.clone() * virtual_clock_step
+                keep_pc := dispatch_rt(&mut vm, prog, "index", &rargs, ins_b, 1, pc.clone())
+                base_vns = vm.virtual_ns.clone() - steps_done.clone() * virtual_clock_step
+                multi_task = vm.tasks.len() > 1
+                if vm.trapped || vm.halted { break }
+                if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + step_adv }
+            }
+            continue
         } else if op == op_rt_get {
             s0 := ic_s0[gpc.clone()].clone()
             s1 := ic_s1[gpc].clone()
@@ -4398,42 +4724,32 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 }
             }
             pc = pc + 1
+            continue
         } else if op == op_rt_put {
             s0       := ic_s0[gpc.clone()].clone()
             s1       := ic_s1[gpc.clone()].clone()
             s2       := ic_s2[gpc].clone()
             done_put := false
             if ftag[s0.clone()] == tag_ref && fint[s0.clone()] <= -2 {
-                packed := -2 - fint[s0].clone()
-                tslot  := packed % 4096
-                rem    := packed / 4096
-                tfi    := rem % 4096
-                ttid   := rem / 4096
-                if ttid == cur_tid && tfi == cur_fi && tslot >= 0 && tslot < ftag.len() &&
-                        ftag[tslot.clone()] == vtag_obj {
-                    oid := fint[tslot.clone()].clone()
-                    if oid >= 0 && oid < vm.objs.len() {
-                        if vm.objs[oid.clone()].rc > 1 {
-                            nid := clone_obj_cow(&mut vm, oid.clone())
-                            fint[tslot] = nid.clone()
-                            oid = nid
-                        }
-                        pk := pack_slot_val(ftag[s1.clone()].clone(), fint[s1.clone()].clone(),
-                                fflt[s1.clone()].clone(), &faux[s1])
-                        pv := pack_slot_val(ftag[s2.clone()].clone(), fint[s2.clone()].clone(),
-                                fflt[s2.clone()].clone(), &faux[s2])
-                        map_put_obj(&mut vm, oid, pk, pv)
-                        if ins_c == 1 {
-                            old_t := ftag[ins_b.clone()].clone()
-                            old_i := fint[ins_b.clone()].clone()
-                            if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
-                            if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
-                            if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
-                            fint[ins_b] = 0
-                        }
-                        pc = pc + 1
-                        done_put = true
+                rid := fint[s0].clone()
+                oid := resolve_mut_container_fast(&mut vm, &ftag, &mut fint, cur_tid.clone(),
+                        cur_fi.clone(), rid)
+                if oid >= 0 {
+                    pk := pack_slot_val(ftag[s1.clone()].clone(), fint[s1.clone()].clone(),
+                            fflt[s1.clone()].clone(), &faux[s1])
+                    pv := pack_slot_val(ftag[s2.clone()].clone(), fint[s2.clone()].clone(),
+                            fflt[s2.clone()].clone(), &faux[s2])
+                    map_put_obj(&mut vm, oid, pk, pv)
+                    if ins_c == 1 {
+                        old_t := ftag[ins_b.clone()].clone()
+                        old_i := fint[ins_b.clone()].clone()
+                        if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                        if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
+                        if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
+                        fint[ins_b.clone()] = 0
                     }
+                    pc = pc + 1
+                    done_put = true
                 }
             }
             if !done_put {
@@ -4463,44 +4779,34 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 if vm.trapped || vm.halted { break }
                 if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1 }
             }
+            continue
         } else if op == op_rt_push {
             s0        := ic_s0[gpc.clone()].clone()
             s1        := ic_s1[gpc].clone()
             done_push := false
             if ftag[s0.clone()] == tag_ref && fint[s0.clone()] <= -2 {
-                packed := -2 - fint[s0].clone()
-                tslot  := packed % 4096
-                rem    := packed / 4096
-                tfi    := rem % 4096
-                ttid   := rem / 4096
-                if ttid == cur_tid && tfi == cur_fi && tslot >= 0 && tslot < ftag.len() &&
-                        ftag[tslot.clone()] == vtag_obj {
-                    oid := fint[tslot.clone()].clone()
-                    if oid >= 0 && oid < vm.objs.len() {
-                        if vm.objs[oid.clone()].rc > 1 {
-                            nid := clone_obj_cow(&mut vm, oid.clone())
-                            fint[tslot] = nid.clone()
-                            oid = nid
-                        }
-                        if vm.objs[oid.clone()].kind == tag_bytes {
-                            vm.objs[oid].bytes.push(bits::low_byte(fint[s1].clone()))
-                        } else {
-                            nv := pack_slot_val(ftag[s1.clone()].clone(), fint[s1.clone()].clone(),
-                                    fflt[s1.clone()].clone(), &faux[s1])
-                            retain_val(&mut vm, &nv)
-                            vm.objs[oid].items.push(nv)
-                        }
-                        if ins_c == 1 {
-                            old_t := ftag[ins_b.clone()].clone()
-                            old_i := fint[ins_b.clone()].clone()
-                            if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
-                            if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
-                            if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
-                            fint[ins_b] = 0
-                        }
-                        pc = pc + 1
-                        done_push = true
+                rid := fint[s0].clone()
+                oid := resolve_mut_container_fast(&mut vm, &ftag, &mut fint, cur_tid.clone(),
+                        cur_fi.clone(), rid)
+                if oid >= 0 {
+                    if vm.objs[oid.clone()].kind == tag_bytes {
+                        vm.objs[oid].bytes.push(bits::low_byte(fint[s1].clone()))
+                    } else {
+                        nv := pack_slot_val(ftag[s1.clone()].clone(), fint[s1.clone()].clone(),
+                                fflt[s1.clone()].clone(), &faux[s1])
+                        retain_val(&mut vm, &nv)
+                        vm.objs[oid].items.push(nv)
                     }
+                    if ins_c == 1 {
+                        old_t := ftag[ins_b.clone()].clone()
+                        old_i := fint[ins_b.clone()].clone()
+                        if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                        if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
+                        if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
+                        fint[ins_b.clone()] = 0
+                    }
+                    pc = pc + 1
+                    done_push = true
                 }
             }
             if !done_push {
@@ -4528,56 +4834,46 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 if vm.trapped || vm.halted { break }
                 if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1 }
             }
+            continue
         } else if op == op_rt_set {
             s0       := ic_s0[gpc.clone()].clone()
             s1       := ic_s1[gpc.clone()].clone()
             s2       := ic_s2[gpc].clone()
             done_set := false
             if ftag[s0.clone()] == tag_ref && fint[s0.clone()] <= -2 {
-                packed := -2 - fint[s0].clone()
-                tslot  := packed % 4096
-                rem    := packed / 4096
-                tfi    := rem % 4096
-                ttid   := rem / 4096
-                if ttid == cur_tid && tfi == cur_fi && tslot >= 0 && tslot < ftag.len() &&
-                        ftag[tslot.clone()] == vtag_obj {
-                    oid := fint[tslot.clone()].clone()
-                    if oid >= 0 && oid < vm.objs.len() {
-                        if vm.objs[oid.clone()].rc > 1 {
-                            nid := clone_obj_cow(&mut vm, oid.clone())
-                            fint[tslot] = nid.clone()
-                            oid = nid
+                rid := fint[s0].clone()
+                oid := resolve_mut_container_fast(&mut vm, &ftag, &mut fint, cur_tid.clone(),
+                        cur_fi.clone(), rid)
+                if oid >= 0 {
+                    idx := fint[s1].clone()
+                    if vm.objs[oid.clone()].kind == tag_bytes {
+                        if idx < 0 || idx >= vm.objs[oid.clone()].bytes.len() {
+                            trigger_trap(&mut vm, "bounds", "index out of bounds")
+                            break
                         }
-                        idx := fint[s1].clone()
-                        if vm.objs[oid.clone()].kind == tag_bytes {
-                            if idx < 0 || idx >= vm.objs[oid.clone()].bytes.len() {
-                                trigger_trap(&mut vm, "bounds", "index out of bounds")
-                                break
-                            }
-                            vm.objs[oid].bytes[idx] = bits::low_byte(fint[s2].clone())
-                        } else {
-                            if idx < 0 || idx >= vm.objs[oid.clone()].items.len() {
-                                trigger_trap(&mut vm, "bounds", "index out of bounds")
-                                break
-                            }
-                            nv := pack_slot_val(ftag[s2.clone()].clone(), fint[s2.clone()].clone(),
-                                    fflt[s2.clone()].clone(), &faux[s2])
-                            retain_val(&mut vm, &nv)
-                            old := vm.objs[oid.clone()].items[idx.clone()].clone()
-                            vm.objs[oid.clone()].items[idx] = nv
-                            drop_val(&mut vm, old)
+                        vm.objs[oid].bytes[idx] = bits::low_byte(fint[s2].clone())
+                    } else {
+                        if idx < 0 || idx >= vm.objs[oid.clone()].items.len() {
+                            trigger_trap(&mut vm, "bounds", "index out of bounds")
+                            break
                         }
-                        if ins_c == 1 {
-                            old_t := ftag[ins_b.clone()].clone()
-                            old_i := fint[ins_b.clone()].clone()
-                            if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
-                            if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
-                            if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
-                            fint[ins_b] = 0
-                        }
-                        pc = pc + 1
-                        done_set = true
+                        nv := pack_slot_val(ftag[s2.clone()].clone(), fint[s2.clone()].clone(),
+                                fflt[s2.clone()].clone(), &faux[s2])
+                        retain_val(&mut vm, &nv)
+                        old := vm.objs[oid.clone()].items[idx.clone()].clone()
+                        vm.objs[oid.clone()].items[idx] = nv
+                        drop_val(&mut vm, old)
                     }
+                    if ins_c == 1 {
+                        old_t := ftag[ins_b.clone()].clone()
+                        old_i := fint[ins_b.clone()].clone()
+                        if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                        if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
+                        if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
+                        fint[ins_b.clone()] = 0
+                    }
+                    pc = pc + 1
+                    done_set = true
                 }
             }
             if !done_set {
@@ -4607,6 +4903,283 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 if vm.trapped || vm.halted { break }
                 if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1 }
             }
+            continue
+        } else if op == op_set_elem {
+            done_se := false
+            if ftag[ins_a.clone()] == tag_ref && fint[ins_a.clone()] <= -2 &&
+                    ftag[ins_b.clone()] == tag_int {
+                rid := fint[ins_a].clone()
+                oid := resolve_mut_container_fast(&mut vm, &ftag, &mut fint, cur_tid.clone(),
+                        cur_fi.clone(), rid)
+                if oid >= 0 {
+                    idx := fint[ins_b].clone()
+                    if vm.objs[oid.clone()].kind == tag_bytes {
+                        if idx < 0 || idx >= vm.objs[oid.clone()].bytes.len() {
+                            trigger_trap(&mut vm, "bounds", "index out of bounds")
+                            break
+                        }
+                        vm.objs[oid].bytes[idx] = bits::low_byte(fint[ins_c].clone())
+                    } else {
+                        if idx < 0 || idx >= vm.objs[oid.clone()].items.len() {
+                            trigger_trap(&mut vm, "bounds", "index out of bounds")
+                            break
+                        }
+                        nv := pack_slot_val(ftag[ins_c.clone()].clone(),
+                                fint[ins_c.clone()].clone(),
+                                fflt[ins_c.clone()].clone(), &faux[ins_c])
+                        retain_val(&mut vm, &nv)
+                        old := vm.objs[oid.clone()].items[idx.clone()].clone()
+                        vm.objs[oid.clone()].items[idx] = nv
+                        drop_val(&mut vm, old)
+                    }
+                    pc = pc + 2
+                    done_se = true
+                }
+            }
+            if !done_se {
+                rid := if ftag[ins_a.clone()] == tag_ref { fint[ins_a].clone() } else { -1 }
+                idx := fint[ins_b].clone()
+                vb  := pack_slot_val(ftag[ins_c.clone()].clone(), fint[ins_c.clone()].clone(),
+                        fflt[ins_c.clone()].clone(), &faux[ins_c])
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc.clone()
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].stags = ftag
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sints = fint
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sflts = fflt
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].saux = faux
+                ftag = []
+                fint = []
+                fflt = []
+                faux = []
+                has_frame = false
+                cur := read_ref(&mut vm, rid.clone())
+                if vm.trapped { break }
+                coid := val_obj_id(&cur)
+                if coid < 0 || coid >= vm.objs.len() {
+                    trigger_trap(&mut vm, "bounds", "cannot index non-list value")
+                    break
+                }
+                clen := if vm.objs[coid.clone()].kind == tag_bytes {
+                    vm.objs[coid].bytes.len()
+                } else {
+                    vm.objs[coid].items.len()
+                }
+                if idx < 0 || idx >= clen {
+                    trigger_trap(&mut vm, "bounds", "index out of bounds")
+                    break
+                }
+                rr, rok := decode_ref(&mut vm, rid)
+                if !rok {
+                    trigger_trap(&mut vm, "ref", "vm trap: invalid reference")
+                    break
+                }
+                rr.path.push(PlaceStep{kind: 1, idx: idx})
+                nrid := vm.refs.len()
+                vm.refs.push(rr)
+                write_ref(&mut vm, nrid.clone(), vb)
+                if vm.refs.len() == nrid + 1 { vm.refs.pop() }
+                if vm.trapped { break }
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 2
+            }
+            continue
+        } else if op == op_rt_place_field {
+            s0      := ic_s0[gpc.clone()].clone()
+            s1      := ic_s1[gpc].clone()
+            done_pf := false
+            if ftag[s0.clone()] == tag_ref && fint[s0.clone()] <= -2 &&
+                    ftag[s1.clone()] == tag_int {
+                ttid, tfi, tslot, fidx := unpack_neg_ref(fint[s0].clone())
+                if fidx < 0 {
+                    root_t   := -1
+                    root_oid := -1
+                    if ttid == cur_tid && tfi == cur_fi {
+                        if tslot >= 0 && tslot < ftag.len() {
+                            root_t = ftag[tslot.clone()].clone()
+                            root_oid = fint[tslot].clone()
+                        }
+                    } else if ttid >= 0 && ttid < vm.tasks.len() && tfi >= 0 &&
+                            tfi < vm.tasks[ttid.clone()].frames.len() && tslot >= 0 &&
+                            tslot < vm.tasks[ttid.clone()].frames[tfi.clone()].stags.len() {
+                        root_t =
+                                vm.tasks[ttid.clone()].frames[tfi.clone()].stags[tslot.clone()].clone()
+                        root_oid = vm.tasks[ttid.clone()].frames[tfi.clone()].sints[tslot].clone()
+                    }
+                    if root_t == vtag_obj && root_oid >= 0 && root_oid < vm.objs.len() {
+                        okind := vm.objs[root_oid.clone()].kind.clone()
+                        nfidx := field_offset_to_idx(okind, fint[s1].clone())
+                        if nfidx >= 0 && nfidx < 62 && nfidx < vm.objs[root_oid].items.len() {
+                            nrid := encode_field_ref(ttid, tfi, tslot, nfidx)
+                            if ins_c == 1 {
+                                old_t := ftag[ins_b.clone()].clone()
+                                old_i := fint[ins_b.clone()].clone()
+                                if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                                if old_t == tag_str || old_t == tag_err {
+                                    faux[ins_b.clone()] = VmVal.v_unit
+                                }
+                                if old_t != tag_ref { ftag[ins_b.clone()] = tag_ref }
+                                fint[ins_b.clone()] = nrid
+                            }
+                            pc = pc + 1
+                            done_pf = true
+                        }
+                    }
+                }
+            }
+            if !done_pf {
+                v0 := pack_slot_val(ftag[s0.clone()].clone(), fint[s0.clone()].clone(),
+                        fflt[s0.clone()].clone(), &faux[s0])
+                v1 := pack_slot_val(ftag[s1.clone()].clone(), fint[s1.clone()].clone(),
+                        fflt[s1.clone()].clone(), &faux[s1])
+                rargs := [v0, v1]
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc.clone()
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].stags = ftag
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sints = fint
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sflts = fflt
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].saux = faux
+                ftag = []
+                fint = []
+                fflt = []
+                faux = []
+                has_frame = false
+                vm.fuel = fuel_left.clone()
+                vm.steps = steps_done.clone()
+                vm.virtual_ns = base_vns.clone() + steps_done.clone() * virtual_clock_step
+                keep_pc := dispatch_rt(&mut vm, prog, "place_field", &rargs, ins_b, ins_c,
+                        pc.clone())
+                base_vns = vm.virtual_ns.clone() - steps_done.clone() * virtual_clock_step
+                multi_task = vm.tasks.len() > 1
+                if vm.trapped || vm.halted { break }
+                if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1 }
+            }
+            continue
+        } else if op == op_rt_pop {
+            s0       := ic_s0[gpc].clone()
+            done_pop := false
+            if ftag[s0.clone()] == tag_ref && fint[s0.clone()] <= -2 {
+                rid := fint[s0].clone()
+                oid := resolve_mut_container_fast(&mut vm, &ftag, &mut fint, cur_tid.clone(),
+                        cur_fi.clone(), rid)
+                if oid >= 0 {
+                    rv := VmVal.v_unit
+                    if vm.objs[oid.clone()].kind == tag_bytes {
+                        pb := vm.objs[oid].bytes.pop()
+                        if pb.is_some {
+                            rv = make_opt_some(&mut vm, VmVal.v_byte(pb.value))
+                        } else {
+                            rv = make_opt_none(&mut vm)
+                        }
+                    } else {
+                        pv := vm.objs[oid].items.pop()
+                        if pv.is_some {
+                            pval := pv.value
+                            rv = VmVal.v_obj(alloc_obj(&mut vm, VmObj{
+                                    kind: tag_opt,
+                                    rc: 1,
+                                    variant: 1,
+                                    desc: "",
+                                    items: [pval],
+                                    bytes: [],
+                                    entries: [],
+                                    index: map<str, int>{},
+                                    dead: 0,
+                                    }))
+                        } else {
+                            rv = make_opt_none(&mut vm)
+                        }
+                    }
+                    if ins_c == 1 {
+                        slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux,
+                                ins_b.clone(), rv)
+                    } else {
+                        drop_val(&mut vm, rv)
+                    }
+                    pc = pc + 1
+                    done_pop = true
+                }
+            }
+            if !done_pop {
+                v0 := pack_slot_val(ftag[s0.clone()].clone(), fint[s0.clone()].clone(),
+                        fflt[s0.clone()].clone(), &faux[s0])
+                rargs := [v0]
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc.clone()
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].stags = ftag
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sints = fint
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sflts = fflt
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].saux = faux
+                ftag = []
+                fint = []
+                fflt = []
+                faux = []
+                has_frame = false
+                vm.fuel = fuel_left.clone()
+                vm.steps = steps_done.clone()
+                vm.virtual_ns = base_vns.clone() + steps_done.clone() * virtual_clock_step
+                keep_pc := dispatch_rt(&mut vm, prog, "pop_item", &rargs, ins_b, ins_c, pc.clone())
+                base_vns = vm.virtual_ns.clone() - steps_done.clone() * virtual_clock_step
+                multi_task = vm.tasks.len() > 1
+                if vm.trapped || vm.halted { break }
+                if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1 }
+            }
+            continue
+        } else if op == op_rt_reverse {
+            s0       := ic_s0[gpc].clone()
+            done_rev := false
+            if ftag[s0.clone()] == tag_ref && fint[s0.clone()] <= -2 {
+                rid := fint[s0].clone()
+                oid := resolve_mut_container_fast(&mut vm, &ftag, &mut fint, cur_tid.clone(),
+                        cur_fi.clone(), rid)
+                if oid >= 0 {
+                    if vm.objs[oid.clone()].kind == tag_bytes {
+                        vm.objs[oid].bytes.reverse()
+                    } else {
+                        vm.objs[oid].items.reverse()
+                    }
+                    if ins_c == 1 {
+                        old_t := ftag[ins_b.clone()].clone()
+                        old_i := fint[ins_b.clone()].clone()
+                        if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                        if old_t == tag_str || old_t == tag_err { faux[ins_b.clone()] = VmVal.v_unit }
+                        if old_t != tag_unit { ftag[ins_b.clone()] = tag_unit }
+                        fint[ins_b.clone()] = 0
+                    }
+                    pc = pc + 1
+                    done_rev = true
+                }
+            }
+            if !done_rev {
+                v0 := pack_slot_val(ftag[s0.clone()].clone(), fint[s0.clone()].clone(),
+                        fflt[s0.clone()].clone(), &faux[s0])
+                rargs := [v0]
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc.clone()
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].stags = ftag
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sints = fint
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].sflts = fflt
+                vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].saux = faux
+                ftag = []
+                fint = []
+                fflt = []
+                faux = []
+                has_frame = false
+                vm.fuel = fuel_left.clone()
+                vm.steps = steps_done.clone()
+                vm.virtual_ns = base_vns.clone() + steps_done.clone() * virtual_clock_step
+                keep_pc := dispatch_rt(&mut vm, prog, "reverse", &rargs, ins_b, ins_c, pc.clone())
+                base_vns = vm.virtual_ns.clone() - steps_done.clone() * virtual_clock_step
+                multi_task = vm.tasks.len() > 1
+                if vm.trapped || vm.halted { break }
+                if !keep_pc { vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1 }
+            }
+            continue
+        } else if op == op_rt_json_scalar {
+            s0  := ic_s0[gpc].clone()
+            val := pack_slot_val(ftag[s0.clone()].clone(), fint[s0.clone()].clone(),
+                    fflt[s0.clone()].clone(), &faux[s0])
+            txt, je := vm_json_scalar_text(&mut vm, &val)
+            ev := if je != noerr { VmVal.v_err(je) } else { VmVal.v_err(noerr) }
+            slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux, ins_b.clone(),
+                    VmVal.v_str(txt))
+            slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux, ins_b + 1, ev)
+            pc = pc + 1
+            continue
         } else if op == op_rt_f2b {
             s0 := ic_s0[gpc].clone()
             f := if ftag[s0.clone()] == tag_float { fflt[s0].clone() } else { math::from_int(fint[s0].clone()) }
@@ -4620,6 +5193,7 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 fint[ins_b] = bi
             }
             pc = pc + 1
+            continue
         } else if op == op_rt_b2f {
             s0 := ic_s0[gpc].clone()
             fv := math::bits_to_float(fint[s0].clone())
@@ -4633,6 +5207,7 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 fflt[ins_b] = fv
             }
             pc = pc + 1
+            continue
         } else if op == op_rt_i2f {
             s0 := ic_s0[gpc].clone()
             fv := canon_f64(math::from_int(fint[s0].clone()))
@@ -4646,6 +5221,7 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 fflt[ins_b] = fv
             }
             pc = pc + 1
+            continue
         } else if op == op_rt_frem {
             s0 := ic_s0[gpc.clone()].clone()
             s1 := ic_s1[gpc].clone()
@@ -4662,7 +5238,9 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 fflt[ins_b] = fv
             }
             pc = pc + 1
-        } else if op == op_addr {
+            continue
+        }
+        if op == op_addr {
             rid := 0
             if cur_tid >= 0 && cur_tid < 64 && cur_fi >= 0 && cur_fi < 4096 &&
                     ins_b >= 0 && ins_b < 4096 {
@@ -4681,47 +5259,74 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
             fint[ins_a] = rid
             pc = pc + 1
         } else if op == op_load_ref {
+            done_lr := false
             if ftag[ins_b.clone()] == tag_ref && fint[ins_b.clone()] <= -2 {
-                packed := -2 - fint[ins_b].clone()
-                tslot  := packed % 4096
-                rem    := packed / 4096
-                tfi    := rem % 4096
-                ttid   := rem / 4096
+                ttid, tfi, tslot, fidx := unpack_neg_ref(fint[ins_b].clone())
                 if ttid == cur_tid && tfi == cur_fi && tslot >= 0 && tslot < ftag.len() {
-                    if ins_a != tslot {
-                        ct     := ftag[tslot.clone()].clone()
-                        ci     := fint[tslot.clone()].clone()
-                        cf     := fflt[tslot.clone()].clone()
-                        ct_aux := ct == tag_str || ct == tag_err
-                        if ct == vtag_obj && ci >= 0 && ci < vm.objs.len() {
-                            vm.objs[ci.clone()].rc = vm.objs[ci.clone()].rc + 1
+                    if fidx < 0 {
+                        if ins_a != tslot {
+                            ct     := ftag[tslot.clone()].clone()
+                            ci     := fint[tslot.clone()].clone()
+                            cf     := fflt[tslot.clone()].clone()
+                            ct_aux := ct == tag_str || ct == tag_err
+                            if ct == vtag_obj && ci >= 0 && ci < vm.objs.len() {
+                                vm.objs[ci.clone()].rc = vm.objs[ci.clone()].rc + 1
+                            }
+                            old_t := ftag[ins_a.clone()].clone()
+                            old_i := fint[ins_a.clone()].clone()
+                            if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                            ftag[ins_a.clone()] = ct
+                            fint[ins_a.clone()] = ci
+                            fflt[ins_a.clone()] = cf
+                            if ct_aux {
+                                faux[ins_a.clone()] = faux[tslot].clone()
+                            } else if old_t == tag_str || old_t == tag_err {
+                                faux[ins_a.clone()] = VmVal.v_unit
+                            }
                         }
-                        old_t := ftag[ins_a.clone()].clone()
-                        old_i := fint[ins_a.clone()].clone()
-                        if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
-                        ftag[ins_a.clone()] = ct
-                        fint[ins_a.clone()] = ci
-                        fflt[ins_a.clone()] = cf
-                        if ct_aux {
-                            faux[ins_a] = faux[tslot].clone()
-                        } else if old_t == tag_str || old_t == tag_err {
-                            faux[ins_a] = VmVal.v_unit
+                        pc = pc + 1
+                        done_lr = true
+                    } else if ftag[tslot.clone()] == vtag_obj {
+                        root_oid := fint[tslot].clone()
+                        if root_oid >= 0 && root_oid < vm.objs.len() &&
+                                fidx < vm.objs[root_oid.clone()].items.len() {
+                            fv := vm.objs[root_oid].items[fidx].clone()
+                            retain_val(&mut vm, &fv)
+                            slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux,
+                                    ins_a.clone(), fv)
+                            pc = pc + 1
+                            done_lr = true
                         }
                     }
-                    pc = pc + 1
                 } else if ttid >= 0 && ttid < vm.tasks.len() && tfi >= 0 &&
                         tfi < vm.tasks[ttid.clone()].frames.len() && tslot >= 0 &&
                         tslot < vm.tasks[ttid.clone()].frames[tfi.clone()].stags.len() {
-                    v := get_frame_slot(&vm, ttid, tfi, tslot)
-                    retain_val(&mut vm, &v)
-                    slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux, ins_a,
-                            v)
-                    pc = pc + 1
+                    if fidx < 0 {
+                        v := get_frame_slot(&vm, ttid, tfi, tslot)
+                        retain_val(&mut vm, &v)
+                        slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux,
+                                ins_a.clone(), v)
+                        pc = pc + 1
+                        done_lr = true
+                    } else if vm.tasks[ttid.clone()].frames[tfi.clone()].stags[tslot.clone()] ==
+                            vtag_obj {
+                        root_oid := vm.tasks[ttid.clone()].frames[tfi.clone()].sints[tslot].clone()
+                        if root_oid >= 0 && root_oid < vm.objs.len() &&
+                                fidx < vm.objs[root_oid.clone()].items.len() {
+                            fv := vm.objs[root_oid].items[fidx].clone()
+                            retain_val(&mut vm, &fv)
+                            slot_set_val_owned(&mut vm, &mut ftag, &mut fint, &mut fflt, &mut faux,
+                                    ins_a.clone(), fv)
+                            pc = pc + 1
+                            done_lr = true
+                        }
+                    }
                 } else {
                     trigger_trap(&mut vm, "ref", "vm trap: dangling reference")
                     break
                 }
-            } else {
+            }
+            if !done_lr {
                 rid := if ftag[ins_b.clone()] == tag_ref { fint[ins_b].clone() } else { -1 }
                 vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc.clone()
                 vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].stags = ftag
@@ -4739,46 +5344,93 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 vm.tasks[cur_tid.clone()].frames[cur_fi.clone()].pc = pc + 1
             }
         } else if op == op_store_ref {
+            done_sr := false
             if ftag[ins_a.clone()] == tag_ref && fint[ins_a.clone()] <= -2 {
-                packed := -2 - fint[ins_a].clone()
-                tslot  := packed % 4096
-                rem    := packed / 4096
-                tfi    := rem % 4096
-                ttid   := rem / 4096
+                ttid, tfi, tslot, fidx := unpack_neg_ref(fint[ins_a].clone())
                 if ttid == cur_tid && tfi == cur_fi && tslot >= 0 && tslot < ftag.len() {
-                    if ins_b != tslot {
-                        ct     := ftag[ins_b.clone()].clone()
-                        ci     := fint[ins_b.clone()].clone()
-                        cf     := fflt[ins_b.clone()].clone()
-                        ct_aux := ct == tag_str || ct == tag_err
-                        if ct == vtag_obj && ci >= 0 && ci < vm.objs.len() {
-                            vm.objs[ci.clone()].rc = vm.objs[ci.clone()].rc + 1
+                    if fidx < 0 {
+                        if ins_b != tslot {
+                            ct     := ftag[ins_b.clone()].clone()
+                            ci     := fint[ins_b.clone()].clone()
+                            cf     := fflt[ins_b.clone()].clone()
+                            ct_aux := ct == tag_str || ct == tag_err
+                            if ct == vtag_obj && ci >= 0 && ci < vm.objs.len() {
+                                vm.objs[ci.clone()].rc = vm.objs[ci.clone()].rc + 1
+                            }
+                            old_t := ftag[tslot.clone()].clone()
+                            old_i := fint[tslot.clone()].clone()
+                            if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
+                            ftag[tslot.clone()] = ct
+                            fint[tslot.clone()] = ci
+                            fflt[tslot.clone()] = cf
+                            if ct_aux {
+                                faux[tslot] = faux[ins_b.clone()].clone()
+                            } else if old_t == tag_str || old_t == tag_err {
+                                faux[tslot] = VmVal.v_unit
+                            }
                         }
-                        old_t := ftag[tslot.clone()].clone()
-                        old_i := fint[tslot.clone()].clone()
-                        if old_t == vtag_obj { drop_obj_id(&mut vm, old_i) }
-                        ftag[tslot.clone()] = ct
-                        fint[tslot.clone()] = ci
-                        fflt[tslot.clone()] = cf
-                        if ct_aux {
-                            faux[tslot] = faux[ins_b].clone()
-                        } else if old_t == tag_str || old_t == tag_err {
-                            faux[tslot] = VmVal.v_unit
+                        pc = pc + 1
+                        done_sr = true
+                    } else if ftag[tslot.clone()] == vtag_obj {
+                        root_oid := fint[tslot.clone()].clone()
+                        if root_oid >= 0 && root_oid < vm.objs.len() {
+                            if vm.objs[root_oid.clone()].rc > 1 {
+                                nid := clone_obj_cow(&mut vm, root_oid.clone())
+                                fint[tslot] = nid.clone()
+                                root_oid = nid
+                            }
+                            if fidx < vm.objs[root_oid.clone()].items.len() {
+                                nv := pack_slot_val(ftag[ins_b.clone()].clone(),
+                                        fint[ins_b.clone()].clone(), fflt[ins_b.clone()].clone(),
+                                        &faux[ins_b.clone()])
+                                retain_val(&mut vm, &nv)
+                                old := vm.objs[root_oid.clone()].items[fidx.clone()].clone()
+                                vm.objs[root_oid].items[fidx] = nv
+                                drop_val(&mut vm, old)
+                                pc = pc + 1
+                                done_sr = true
+                            }
                         }
                     }
-                    pc = pc + 1
                 } else if ttid >= 0 && ttid < vm.tasks.len() && tfi >= 0 &&
                         tfi < vm.tasks[ttid.clone()].frames.len() && tslot >= 0 &&
                         tslot < vm.tasks[ttid.clone()].frames[tfi.clone()].stags.len() {
-                    vb := pack_slot_val(ftag[ins_b.clone()].clone(), fint[ins_b.clone()].clone(),
-                            fflt[ins_b.clone()].clone(), &faux[ins_b])
-                    set_frame_slot(&mut vm, ttid, tfi, tslot, vb)
-                    pc = pc + 1
+                    if fidx < 0 {
+                        vb := pack_slot_val(ftag[ins_b.clone()].clone(),
+                                fint[ins_b.clone()].clone(),
+                                fflt[ins_b.clone()].clone(), &faux[ins_b.clone()])
+                        set_frame_slot(&mut vm, ttid, tfi, tslot, vb)
+                        pc = pc + 1
+                        done_sr = true
+                    } else if vm.tasks[ttid.clone()].frames[tfi.clone()].stags[tslot.clone()] ==
+                            vtag_obj {
+                        root_oid :=
+                                vm.tasks[ttid.clone()].frames[tfi.clone()].sints[tslot.clone()].clone()
+                        if root_oid >= 0 && root_oid < vm.objs.len() {
+                            if vm.objs[root_oid.clone()].rc > 1 {
+                                nid := clone_obj_cow(&mut vm, root_oid.clone())
+                                replace_frame_obj_raw(&mut vm, ttid, tfi, tslot, nid.clone())
+                                root_oid = nid
+                            }
+                            if fidx < vm.objs[root_oid.clone()].items.len() {
+                                nv := pack_slot_val(ftag[ins_b.clone()].clone(),
+                                        fint[ins_b.clone()].clone(), fflt[ins_b.clone()].clone(),
+                                        &faux[ins_b.clone()])
+                                retain_val(&mut vm, &nv)
+                                old := vm.objs[root_oid.clone()].items[fidx.clone()].clone()
+                                vm.objs[root_oid].items[fidx] = nv
+                                drop_val(&mut vm, old)
+                                pc = pc + 1
+                                done_sr = true
+                            }
+                        }
+                    }
                 } else {
                     trigger_trap(&mut vm, "ref", "vm trap: dangling reference")
                     break
                 }
-            } else {
+            }
+            if !done_sr {
                 rid := if ftag[ins_a.clone()] == tag_ref { fint[ins_a].clone() } else { -1 }
                 vb  := pack_slot_val(ftag[ins_b.clone()].clone(), fint[ins_b.clone()].clone(),
                         fflt[ins_b.clone()].clone(), &faux[ins_b])
@@ -5357,15 +6009,15 @@ func run_state_loop(prog: &VmProgram, vm_in: VmState) VmOutcome {
                 "vm trap: fuel exhausted after " + mf + " steps")
     }
     if vm.trapped && tr_cnt > 0 {
-        all_tr  := [tr0, tr1, tr2, tr3, tr4, tr5, tr6, tr7]
-        tcnt    := if tr_cnt > 8 { 8 } else { tr_cnt }
-        start_i := 8 - tcnt
-        for ti := start_i; ti < 8; ti = ti + 1 {
-            raw_t := all_tr[ti].clone()
-            top   := raw_t % 256
-            rem   := raw_t / 256
-            tpc   := rem % 1048576
-            tfn   := rem / 1048576
+        all_tr := [tr0, tr1, tr2, tr3, tr4, tr5, tr6, tr7]
+        tcnt   := if tr_cnt > 8 { 8 } else { tr_cnt.clone() }
+        tstart := tr_cnt - tcnt.clone()
+        for ti := 0; ti < tcnt; ti = ti + 1 {
+            raw_t := all_tr[bits::bit_and(tstart.clone() + ti, 7)].clone()
+            top   := bits::bit_and(raw_t.clone(), 255)
+            rem   := bits::shr(raw_t, 8)
+            tpc   := bits::bit_and(rem.clone(), 1048575)
+            tfn   := bits::shr(rem, 20)
             record_trace(&mut vm, tfn, tpc, top)
         }
     }

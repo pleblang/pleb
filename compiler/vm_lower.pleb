@@ -497,10 +497,10 @@ func lower_graph(
                 &ext_choices[id.clone()], &type_maps[id.clone()], &all_module_prefixes,
                 &all_module_locals, emit_invariants.clone(), want_laws)
         if lerr != noerr { return empty_lowered(), lerr }
-        opt_fns  := optimize::optimize_module_vm(lowered, "rtmod.")
-        remapped := remap_fn_strings(opt_fns, &mstrs, &mut gstrs, &mut smap)
+        remapped := remap_fn_strings(lowered, &mstrs, &mut gstrs, &mut smap)
         for rf in remapped { raw_funcs.push(rf) }
     }
+    raw_funcs = optimize::optimize_program_vm(raw_funcs, "rtmod.")
     entry_label := ir::label_name(entry_id.clone(), "main")
     prog        := resolve_labels(&raw_funcs, gstrs, entry_label)
     specs: list<CheckLawSpec>

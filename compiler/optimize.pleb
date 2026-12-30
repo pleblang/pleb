@@ -1520,3 +1520,233 @@ func optimize_module_vm(functions: list<Function>, runtime: str) list<Function> 
     }
     return out
 }
+
+# VM Pass: hoist single-def, un-cleared, non-addr-taken scalar consts before the first label.
+func hoist_scalar_consts(fn: Function) Function {
+    name, params_len, results_len, frame, code, types := fn
+    nslots    := types.len()
+    first_lbl := -1
+    for i := 0; i < code.len(); i = i + 1 {
+        if at_instr(&code, i.clone()).0 == "label" {
+            first_lbl = i
+            break
+        }
+    }
+    if first_lbl < 0 {
+        return (name, params_len, results_len, frame, code, types)
+    }
+    def_cnt: list<int>
+    has_clear: list<bool>
+    addrs: list<bool>
+    for s := 0; s < nslots; s = s + 1 {
+        def_cnt.push(0)
+        has_clear.push(false)
+        addrs.push(false)
+    }
+    for i := 0; i < code.len(); i = i + 1 {
+        ins := at_instr(&code, i.clone())
+        ws, wc := instr_written_range(&ins)
+        for k := 0; k < wc; k = k + 1 {
+            s := ws + k
+            if s >= 0 && s < nslots { def_cnt[s] = at_int(&def_cnt, s.clone()) + 1 }
+        }
+        if ins.0 == "clear" && ins.1 >= 0 && ins.1 < nslots {
+            has_clear[ins.1.clone()] = true
+        }
+        if ins.0 == "addr" && ins.2 >= 0 && ins.2 < nslots {
+            addrs[ins.2.clone()] = true
+        }
+    }
+    hoisted: list<Instr>
+    body: list<Instr>
+    for i := 0; i < code.len(); i = i + 1 {
+        ins := at_instr(&code, i.clone())
+        if i > first_lbl && ins.0 == "const" &&
+                (ins.2 == tag_int || ins.2 == tag_byte || ins.2 == tag_bool || ins.2 == 4) {
+            s := ins.1.clone()
+            if s >= params_len && s < nslots &&
+                    at_int(&def_cnt, s.clone()) == 1 &&
+                    !at_bool(&has_clear, s.clone()) &&
+                    !at_bool(&addrs, s) {
+                hoisted.push(ins)
+                continue
+            }
+        }
+        body.push(ins)
+    }
+    if hoisted.len() == 0 {
+        return (name, params_len, results_len, frame, code, types)
+    }
+    combined: list<Instr>
+    for h in hoisted { combined.push(h) }
+    for b in body { combined.push(b) }
+    return (name, params_len, results_len, frame, combined, types)
+}
+
+# VM Pass: whole-program cross-module multi-exit inlining (allows pure raw ops and ~ borrows).
+func is_inlineable_vm(fn: &Function) bool {
+    if fn.0.ends_with(".main") || fn.0.contains(".__check_law_") { return false }
+    code_len := fn.4.len()
+    if code_len == 0 || code_len > 36 { return false }
+    if fn.1 > 6 || fn.2 > 2 { return false }
+    for i := 0; i < fn.1; i = i + 1 {
+        if at_str(&fn.5, i.clone()).starts_with("&mut ") { return false }
+    }
+    ret_count := 0
+    for idx := 0; idx < code_len; idx = idx + 1 {
+        ins := at_instr(&fn.4, idx.clone())
+        op  := ins.0.clone()
+        if op == "addr" || op == "store-ref" || op == "invariant" || op == "call-indirect" {
+            return false
+        }
+        if op == "raw" && ins.1 < 0 { return false }
+        if op == "call" && ins.4 == fn.0 { return false }
+        if op == "return" || op == "return-fast" {
+            ret_count = ret_count + 1
+        }
+    }
+    return ret_count >= 1
+}
+
+func strip_unreachable(fn: Function) Function {
+    name, params_len, results_len, frame, code, types := fn
+    out: list<Instr>
+    dead := false
+    for ins in code {
+        if ins.0 == "label" {
+            dead = false
+            out.push(ins)
+            continue
+        }
+        if dead { continue }
+        out.push(ins.clone())
+        if ins.0 == "return" || ins.0 == "return-fast" || ins.0 == "jump" {
+            dead = true
+        }
+    }
+    return (name, params_len, results_len, frame, out, types)
+}
+
+func inline_small_vm(functions: list<Function>, round: int) list<Function> {
+    candidates: map<str, Function>
+    for idx := 0; idx < functions.len(); idx = idx + 1 {
+        found_fn := functions.get(idx.clone())
+        if found_fn.is_some {
+            fn_val := found_fn.value
+            if is_inlineable_vm(&fn_val) {
+                cname := fn_val.0.clone()
+                candidates.put(cname, fn_val)
+            }
+        }
+    }
+    if candidates.len() == 0 { return functions }
+    out: list<Function>
+    for fn in functions {
+        name, params_len, results_len, frame, code, types := fn
+        new_code: list<Instr>
+        new_types := types.clone()
+        changed   := false
+        seq       := 0
+        budget    := 2400
+        for ins in code {
+            if ins.0 == "call" && budget > 0 && new_code.len() < 4000 {
+                found := candidates.get(ins.4.clone())
+                if found.is_some {
+                    callee := found.value
+                    if callee.0 != name && callee.1 == ins.5.len() && callee.2 == ins.3 {
+                        smap: list<int>
+                        cl_types: list<str>
+                        for ct_raw in callee.5.clone() {
+                            ct := ct_raw.clone()
+                            if ct.starts_with("~") {
+                                inner := ct.slice(1, ct.len())
+                                if counted_type(inner.clone()) { ct = inner }
+                            }
+                            smap.push(new_types.len())
+                            new_types.push(ct.clone())
+                            cl_types.push(ct)
+                        }
+                        for ai := 0; ai < callee.1; ai = ai + 1 {
+                            new_code.push(("copy", at_int(&smap, ai.clone()),
+                                    at_int(&ins.5, ai.clone()), 0, "", []))
+                        }
+                        seq = seq + 1
+                        lprefix  := name.clone() + ".IL" + round.to_str() + "_" + seq.to_str() + "_"
+                        end_lbl  := lprefix.clone() + "END"
+                        need_end := false
+                        clen     := callee.4.len()
+                        for ci := 0; ci < clen; ci = ci + 1 {
+                            cins := at_instr(&callee.4, ci.clone())
+                            if cins.0 == "return" || cins.0 == "return-fast" {
+                                for ri := 0; ri < callee.2; ri = ri + 1 {
+                                    src_slot := at_int(&smap, at_int(&cins.5, ri.clone()))
+                                    dst_slot := ins.2 + ri.clone()
+                                    if src_slot != dst_slot {
+                                        new_code.push(("copy", dst_slot, src_slot, 0, "", []))
+                                    }
+                                }
+                                if ci != clen - 1 {
+                                    new_code.push(("jump", 0, 0, 0, end_lbl.clone(), []))
+                                    need_end = true
+                                }
+                            } else {
+                                new_code.push(remap_instr(&cins, &smap, lprefix.clone()))
+                            }
+                        }
+                        if need_end {
+                            new_code.push(("label", 0, 0, 0, end_lbl, []))
+                        }
+                        for si := 0; si < cl_types.len(); si = si + 1 {
+                            if counted_type(at_str(&cl_types, si.clone())) {
+                                new_code.push(("clear", at_int(&smap, si.clone()), 0, 0, "", []))
+                            }
+                        }
+                        budget = budget - clen
+                        changed = true
+                        continue
+                    }
+                }
+            }
+            new_code.push(ins)
+        }
+        if changed {
+            out.push((name, params_len, results_len, new_types.len(), new_code, new_types))
+        } else {
+            out.push((name, params_len, results_len, frame, new_code, new_types))
+        }
+    }
+    return out
+}
+
+func optimize_program_vm(functions: list<Function>, runtime: str) list<Function> {
+    work: list<Function>
+    for fn in functions {
+        cur := strip_unreachable(fn)
+        cur = hoist_literals(cur, runtime.clone())
+        cur = fold_and_coalesce(cur)
+        cur = strip_unreachable(cur)
+        cur = compact_slots(cur)
+        work.push(cur)
+    }
+    for round := 0; round < 3; round = round + 1 {
+        work = inline_small_vm(work, round.clone())
+        next: list<Function>
+        for fn in work {
+            cur := fold_and_coalesce(fn)
+            cur = strip_unreachable(cur)
+            cur = compact_slots(cur)
+            next.push(cur)
+        }
+        work = next
+    }
+    out: list<Function>
+    for fn in work {
+        cur := hoist_literals(fn, runtime.clone())
+        cur = hoist_scalar_consts(cur)
+        cur = fold_and_coalesce(cur)
+        cur = strip_unreachable(cur)
+        cur = compact_slots(cur)
+        out.push(cur)
+    }
+    return out
+}
