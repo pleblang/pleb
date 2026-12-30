@@ -1304,6 +1304,106 @@ def check_net_limits(program: Path) -> None:
                 s.close()
 
 
+RSA_PLEB = r'''
+import std/crypto/ecdsa
+import std/crypto/modular
+import std/crypto/rsa
+import std/crypto/sha256
+import std/encoding/hex
+import std/io
+import std/math/bits
+import std/task
+
+func hexed(text: str) list<byte> {
+    data, e := hex::decode(text)
+    if e != noerr { return [] }
+    return data
+}
+
+func changed(data: &list<byte>, at: int) list<byte> {
+    out := data.clone()
+    out[at.clone()] = bits::low_byte(bits::bit_xor(bits::byte_to_int(out[at.clone()].clone()), 1))
+    return out
+}
+
+func all() err {
+    n := hexed("bc59dae4d3a5f6d2c0cda6217a4f9616a9a216802c13c8b1e3c4c6560d634a98a608703e7290d6c5740f72da2db875258e51887776be6ef8275fc524ca2103f42147a6138cad88b0713004c9269dd682c49ccffdebb69a2cbf262cf7436c18611ae392fbbe85593d1344499d137aed88933587341d4012b9146d6a08e5fd5ff64b5bdf821cb7150ebe53e402332fd36255e9ba01f746b04c84882e53755531ce6bf77a0064c62bedf9b9f22e238e5f7ca19d50c47a25419892ebd0153985bd78eb3272f420d0a1e6753109ab354d4159af64e7408530d7b1aba9b62446ef572e728046ee85b528b292c79dc831a4ae3f16e9d4fbd179792fac798472e0ecd37d")
+    e := hexed("010001")
+    p := hexed("dfcef0684524057c4575d4b5257c0cf3b2a5018b708a10bf5ae1bd8e3771c869409ddae900cab7601f391ab969abdd98d2022bb838c22ae2b41385a9c773314aef5522fd97af4ae43667abd582854fe1bf7f42f8e035547e0a93a39d9dc7950634029032be3b55586a7265344216d7a97371c851e8b814a37dfef35c2380019d")
+    q := hexed("d7714e84c8dc85a227e94832fbcb284a3c9622e5b1ee953453efd27e07e5c0b3346ba2c434e036df4a26f2601b8e012af1c645f25803eb49d944c2a45271a36dca77db94661aa3b0be30fade3cf08478fcad8395aab7c3021513431011e77af5e82762599fb3cf32708883f30443379c30f5d0ebad8ed05d7d5a4e99c296e361")
+    dp := hexed("bcfef4d728a3ed99eed23d48a799e51a1a5eeb3a0454232664a9c2b8092c25d0740799a82fca0026c4d72531340235846abbf88d7e28c1ac65e32279a7fb27c21eefa737bd53030c4ac12b43870fead039354fa9f9342fe0ac2fd6f830182d496abc4b66fe6bfe7b4690c9d3e28785a10be32705bc5f4ed66d7cd1a79a36eba5")
+    dq := hexed("554f51b734ce55c03b2b9de24a604ce8f08ac6f0cb7f5ce7a6a11d69b878dad05b5e8fca3fe1d4f8a02541ee9a9aa58dbac537675a40db0798182936e64a875b6f43fcd80b825af51eaac87bfe07837d6118d83508afd1715ea50cf62d10cb58da7fd5eb05592f1f9afe03b9d42345befc882a1d58d16762cdc357c27d1240a1")
+    inverse := hexed("3c6c747e290504d3fc7b2c8105485e4888a507ced5da218f7d06d0fc3ed9e99c24b1a86652e7898bf4a9070c69035256c6aa25215be26ebd9f4e4b3bc71c5348fabace151251d274c417a38047685aa64c5ccb54ad6cd493c054d13c76b412bd7424b4103e7b88e6ce657fb32c9521a57c2b86c23c21701d0d1efe99b0749992")
+    text := "pleb".bytes()
+    d256 := sha256::sum(&text)
+    d384 := hexed("39a8d748ddefcb1fa51b5a929dabd91166b375f129e2d35839c0d96c6c92f6b652380fe6a61961ff5b68be54fa33411a")
+    # Signatures by OpenSSL.
+    s256 := hexed("4dc3399f39dde6e6dcac1e0ea450b6b11ec4a51909afaae94b89c1e442b35a74c1199eb9680442ade0fe7582d1353aadf646873eb85eb548a89c63c3465a90442ba4f69857a6969d8b88346cf047d74cf0134317a65a5104db263e600b6825cce93627ec57ff632a9b07a5eadaa1a80ccb13be453c8fd5677573a6c7125a3f943e056d5a051dac09b15ed295d4a646e3b55c2c6a095c6fd747048b439372d974299ef7cd079dda7b9657ba3f0246099446efd839a47b99c86d731537f3bb330c97343fb3f9f00a454508da853687d4f7942672bb3054d599ff6ec38a97f413a64d5ea26f3c0da9d07bae716a6c8a2a370ac897223df8bc1a154eca5fd6e06640")
+    s384 := hexed("a8fd135a166dd400f13682f00deb0aca046a1b2dae06f4f7420618e20642f7df696671ab55c69f60df3ac1e9a404984e12640517fe57881994be6c47c074947bd1123269fab36ab65dc412b489910265e34d36b80e8ba8b0beeadaba941f45b14dfe6a7ceb8df97cf22e45b1a7c2588c5b0d8171ccf20532691ecb87619b151952bf775baedaf8cbf9daf4a23eb4f007166dca7ebff0cf7c7fe10c488d15ae3e0d68e6f329ef8f9bb06fcc427912806fa491141dd1c0c62cadbf44ba450ea0995d15853bd745aa13c68dfc1c56a9b5a9d8abaf745df42bcbe6f1337495605a05c6b7def4edb55f8e3a0e666a2ac125d47f90fd09524477960b055a93d6d1eb3d")
+    pss := hexed("95530c95326c38df670dec505eb704b6182f2d1175d9b1b16ba32dea24a8653bd0181d2d339498a30e42a43e0b2328b6959f3b771325d885a95a91af893b0746c54049199c6ae22047f95ee919fbe50350cc99459a8754ebc150304cf7dbe6ee7f26eeb42c1d0b4c01fe9cd688f7463eab193898ec4da9f1ef963655265471a13173f7ae1f3852ea153a75904316a2bc71934d71faeeb0b384f31599f12bcdb5f98c2bbc175dffdd75bc54818a087b5161bbc9e973c39560189f5fbe0e5a29b063d1c4b6c0a850a8d47fc763d0d5a8f83e44c06e3f62936fd8e17a8ee3c5c72bf90641650661ff0ee43f75860ca0459c64d1e6e891c506b0725585a1bee402f0")
+    public, e1 := rsa::public_key(&n, &e)
+    if e1 != noerr { return e1 }
+    if !rsa::verify_pkcs1(&public, &d256, &s256) || !rsa::verify_pkcs1(&public, &d384, &s384) || !rsa::verify_pss(&public, &d256, &pss) { return error("a good signature is refused") }
+    if rsa::verify_pkcs1(&public, &d256, &s384) || rsa::verify_pss(&public, &d256, &s256) || rsa::verify_pkcs1(&public, &d256, &pss) { return error("one kind passes for another") }
+    for at in [0, 100, 255] {
+        bad := changed(&s256, at.clone())
+        worse := changed(&pss, at)
+        if rsa::verify_pkcs1(&public, &d256, &bad) || rsa::verify_pss(&public, &d256, &worse) { return error("a changed signature passes") }
+    }
+    key, e2 := rsa::private_key(&n, &e, &p, &q, &dp, &dq, &inverse)
+    if e2 != noerr { return e2 }
+    mine, e3 := rsa::sign_pss(&key, &d256, &d256)
+    if e3 != noerr { return e3 }
+    if !rsa::verify_pss(&public, &d256, &mine) { return error("our own signature is refused") }
+    wrong := changed(&dq, 60)
+    none, e4 := rsa::private_key(&n, &e, &p, &q, &dp, &wrong, &inverse)
+    if e4 == noerr { return error("parts that don't fit are taken") }
+    small := n.slice(0, 128)
+    short, e5 := rsa::public_key(&small, &e)
+    if e5 == noerr { return error("1024 bits are taken") }
+
+    for c in [("256", hexed("04e308fc11247b3a618717f9c62bb9c1f36a739e840c20bb4eba582bfc2f4a84aaf404d4e481ac76a4bf37b8ec5f68c5a93856ee6573587387d26de3148a2cff6e"), hexed("3045022100e0b46d9a3405f79ec4572ae33bd3b0fe9385d3237a4c12371b1d3c84074c18d7022047a970d2e7756f5111e5fbadaced721123a2185c5bba5109e92b48875a6541f6")), ("384", hexed("0454e66994de29657518d9d784b677589280d906dedc61186c9294f25c94b3536673ac0ac07f678b3619102e285d56c683c1d76a9b7b1209a2e461f2b072b1d180c9c4ecea443cfce75e2b54c7bd8928402781eb47cbc4c6ab933542882be69d13"), hexed("306402304b60daec439e5289f7f993dd14661bf4784db9827caeeba21e3d994e2980a1bd55832f91f993ade36ab4c4ab84e1c64a0230423880c05d3fb7243e3aff050b1ce5ac2455a3c631f8b42e2179ce7cd294e6164ad971060b4f87f923911a5680cf578f"))] {
+        curve := if c.0 == "256" { ecdsa::p256() } else { ecdsa::p384() }
+        key := c.1.clone()
+        made := c.2.clone()
+        if !ecdsa::verify(&curve, &key, &d384, &made) { return error("P-%s refuses a good signature", c.0) }
+        for at in [0, 1, 10, made.len() - 1] {
+            bad := changed(&made, at)
+            if ecdsa::verify(&curve, &key, &d384, &bad) { return error("P-%s takes a changed signature", c.0) }
+        }
+        off := changed(&key, 20)
+        other := changed(&d384, 0)
+        if ecdsa::verify(&curve, &off, &d384, &made) || ecdsa::verify(&curve, &key, &other, &made) { return error("P-%s takes another key or digest", c.0) }
+    }
+    # 2 ^ 200 modulo 2^128 - 159, and what has no answer.
+    x := hexed("ffffffffffffffffffffffffffffff61")
+    m, e6 := modular::new(&x)
+    if e6 != noerr { return e6 }
+    two := hexed("02")
+    times := hexed("c8")
+    got := modular::power(&m, &two, &times)
+    if hex::encode(&got) != "0000000000009f000000000000000000" { return error("modular power") }
+    even := changed(&x, 15)
+    nothing, e7 := modular::new(&even)
+    if e7 == noerr { return error("an even modulus is taken") }
+    return noerr
+}
+
+# In a task, whose stack is small.
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    return io::print("ok")
+}
+'''
+
+
+def check_rsa(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, RSA_PLEB, "rsa", tmp, [])
+    assert out.strip() == "ok", out
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2129,6 +2229,10 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. RSA and ECDSA signatures
+        check_rsa(compiler, tmp)
+        print("  [ok] RSA and ECDSA signatures")
 
         elapsed = time.monotonic() - t0
         print(
