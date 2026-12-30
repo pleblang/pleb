@@ -2017,9 +2017,10 @@ func call(c: &mut Checker, id: int, expected: str) err {
             "spawn") {
         spawn = true
     }
-    if head.0 == "projection" && (head.1 == ".spawn" || head.1 == "::spawn") {
+    here := head.1 == ".spawn_here" || head.1 == "::spawn_here"
+    if head.0 == "projection" && (head.1 == ".spawn" || head.1 == "::spawn" || here) {
         base := stripped_node(c, head.4[0].clone())
-        if base.0 == "name" && base.1 == "sync" && !is_local(c, "sync") { spawn = true }
+        if base.0 == "name" && base.1 == "sync" && !is_local(c, "sync") && !here { spawn = true }
         if base.0 == "name" && base.1 == "task" && !is_local(c, "task") {
             spawn = true
             spawn_task = true

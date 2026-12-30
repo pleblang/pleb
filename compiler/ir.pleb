@@ -882,7 +882,7 @@ func run(
                     def_slot]), ch_type))
             continue
         }
-        if action == "thread-spawn" || action == "task-spawn" {
+        if action == "thread-spawn" || action == "task-spawn" || action == "task-spawn-here" {
             args_slots: list<int>
             for index := 0; index < first; index = index + 1 {
                 arg_slot, arg_type := take(ctx, &mut values)
@@ -917,9 +917,10 @@ func run(
             }
             args_list := new_slot(ctx, "list<>")
             emit(ctx, "record", args_list.clone(), tag_list, 0, "", args_slots)
-            mode_slot   := int_const(ctx, mode)
+            # task_spawn takes a mode with 8 more as a wish to stay on this worker.
+            mode_slot   := int_const(ctx, if action == "task-spawn-here" { mode + 8 } else { mode })
             handle_type := "handle<" + elem + ">"
-            spawn_fn    := if action == "task-spawn" { "task_spawn" } else { "thread_spawn" }
+            spawn_fn    := if action == "thread-spawn" { "thread_spawn" } else { "task_spawn" }
             values.push((runtime_call(ctx, src, spawn_fn, handle_type.clone(), [fn_slot,
                     args_list, mode_slot, def_slot]), handle_type))
             continue
@@ -2189,8 +2190,8 @@ func call(
         tasks.push(("eval", arguments[0].clone(), "int", 0, 0, ""))
         return noerr
     }
-    is_spawn      := false
-    is_task_spawn := false
+    is_spawn := false
+    kind_s   := "thread-spawn"
     if free_name(ctx, callee.clone(), "spawn") &&
             !src.infos[src.module.clone()].get("spawn").is_some {
         is_spawn = true
@@ -2199,11 +2200,17 @@ func call(
         if free_name(ctx, base.clone(), "sync") { is_spawn = true }
         if free_name(ctx, base, "task") {
             is_spawn = true
-            is_task_spawn = true
+            kind_s = "task-spawn"
+        }
+    } else if callee.0 == "projection" && (callee.1 == "::spawn_here" || callee.1 ==
+            ".spawn_here") {
+        base := src.nodes[callee.4[0].clone()].clone()
+        if free_name(ctx, base, "task") {
+            is_spawn = true
+            kind_s = "task-spawn-here"
         }
     }
     if is_spawn && arguments.len() > 0 {
-        kind_s := if is_task_spawn { "task-spawn" } else { "thread-spawn" }
         tasks.push((kind_s, id.clone(), want, arguments.len() - 1, 0, ""))
         for index := arguments.len() - 1; index >= 0; index = index - 1 {
             tasks.push(("eval", arguments[index.clone()].clone(), "", 0, 0, ""))

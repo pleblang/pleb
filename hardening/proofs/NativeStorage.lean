@@ -2072,7 +2072,7 @@ theorem drop_sync_sound {H H' : Heap} {R pend : List CV} {A : List AV}
 
 /-! ## Cooperative M:N Task Scheduler (`std/task`) -/
 
-/-- `task_spawn` (`core_common.pleb:4356-4427`): rejects any argument with a reachable `tag_ref`,
+/-- `task_spawn` (`core_common.pleb:4356-4433`): rejects any argument with a reachable `tag_ref`,
 retains `defv :: args` into `args_buf`, and allocates the shared `tag_thread` handle with
 `rc = 2` (caller handle + running task), preserving `Inv`. -/
 theorem task_spawn_sound {H : Heap} {R : List CV} {args : List CV} {defv : CV}

@@ -1304,6 +1304,81 @@ def check_net_limits(program: Path) -> None:
                 s.close()
 
 
+SPAWN_HERE_PLEB = r'''
+import std/io
+import std/sync
+import std/task
+
+# Takes and puts back a number, and yields in between. If another task ever ran at the same moment, or in between two
+# steps without a wait, some would find it missing.
+func turn(cell: channel<int>, rounds: int, wrong: channel<int>) err {
+    for i := 0; i < rounds; i = i + 1 {
+        if cell.len() != 1 { return wrong.send(1) }
+        n, e1 := cell.recv()
+        if e1 != noerr { return e1 }
+        sum := 0
+        for k := 0; k < 200; k = k + 1 { sum = sum + k }
+        e2 := cell.send(n + sum - 19899)
+        if e2 != noerr { return e2 }
+        task::yield_now()
+    }
+    return noerr
+}
+
+func inner(n: int) (int, err) {
+    if n == 3 { return 0, error("three") }
+    return n * 2, noerr
+}
+
+func family(wrong: channel<int>) err {
+    cell := sync::channel<int>(1)
+    e1   := cell.send(0)
+    if e1 != noerr { return e1 }
+    for i := 0; i < 8; i = i + 1 { h := task::spawn_here(turn, cell.clone(), 500, wrong.clone()) }
+    for {
+        n, e2 := cell.recv()
+        if e2 != noerr { return e2 }
+        e3 := cell.send(n.clone())
+        if e3 != noerr { return e3 }
+        if n == 4000 { break }
+        if wrong.len() > 0 { return error("two ran at once") }
+        task::yield_now()
+    }
+    # Results and errors come back as from any task.
+    a := task::spawn_here(inner, 4)
+    v, e4 := a.join()
+    if e4 != noerr || v != 8 { return error("result") }
+    b := task::spawn_here(inner, 3)
+    w, e5 := b.join()
+    if e5 == noerr { return error("the error got lost") }
+    return noerr
+}
+
+func main() err {
+    # Outside of tasks it is like spawn.
+    first := task::spawn_here(inner, 5)
+    n, e1 := first.join()
+    if e1 != noerr { return e1 }
+    if n != 10 { return error("from a thread") }
+    for round := 0; round < 20; round = round + 1 {
+        wrong := sync::channel<int>(64)
+        a     := task::spawn(family, wrong.clone())
+        b     := task::spawn(family, wrong.clone())
+        e2    := a.join()
+        if e2 != noerr { return e2 }
+        e3 := b.join()
+        if e3 != noerr { return e3 }
+    }
+    return io::print("ok")
+}
+'''
+
+
+def check_spawn_here(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, SPAWN_HERE_PLEB, "spawn_here", tmp, [])
+    assert out.strip() == "ok", out
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2129,6 +2204,10 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. Tasks that stay on one worker
+        check_spawn_here(compiler, tmp)
+        print("  [ok] task::spawn_here")
 
         elapsed = time.monotonic() - t0
         print(

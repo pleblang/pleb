@@ -147,9 +147,9 @@
     "proof": "hardening/proofs/NativeStorage.lean",
     "source": "compiler/runtime/core_common.pleb",
     "start": 4356,
-    "end": 4427,
+    "end": 4433,
     "func": "task_spawn",
-    "hash": "2346311211a4df51"
+    "hash": "67f4b41e0ea7a9dc"
   },
   {
     "proof": "hardening/proofs/OwnershipFlow.lean",

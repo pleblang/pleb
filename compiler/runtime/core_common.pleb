@@ -4364,6 +4364,9 @@ func task_spawn(
     def_pay:   int
 ) (int, int) {
     if fn_tag != tag_fn { raw::fault("spawn requires a callable function") }
+    # task::spawn_here adds 8 to the mode.
+    here := mode >= 8
+    if here { mode = mode - 8 }
     arg_count := raw::load(args_list.clone(), 8)
     for i := 0; i < arg_count; i = i + 1 {
         if contains_reference(value_tag(args_list.clone(), 32 + 16 * i),
@@ -4415,12 +4418,15 @@ func task_spawn(
     raw::store(t.clone(), 16, sbase)
     raw::store(t.clone(), 24, obj.clone())
     raw::store(t.clone(), 56, -1)
-    n := raw::load(sched.clone(), 0)
-    spin_lock(sched.clone() + 24)
-    idx := raw::load(sched.clone(), 8)
-    raw::store(sched.clone(), 8, (idx.clone() + 1) % n)
-    spin_unlock(sched.clone() + 24)
-    w := raw::load(sched, 32 + 8 * idx)
+    w := if here { task_worker_current() } else { 0 }
+    if w == 0 {
+        n := raw::load(sched.clone(), 0)
+        spin_lock(sched.clone() + 24)
+        idx := raw::load(sched.clone(), 8)
+        raw::store(sched.clone(), 8, (idx.clone() + 1) % n)
+        spin_unlock(sched.clone() + 24)
+        w = raw::load(sched, 32 + 8 * idx)
+    }
     raw::store(t.clone(), 32, w.clone())
     worker_enqueue(w, t)
     return tag_thread, obj
