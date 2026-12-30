@@ -1905,6 +1905,18 @@ func tcp_listen(
     return tag_int, fd, tag_int, bound_port, tag_err, 0
 }
 
+func tcp_listen_shared(
+    ip_tag:   int,
+    ip:       int,
+    port_tag: int,
+    port:     int,
+    back_tag: int,
+    backlog:  int
+) (int, int, int, int, int, int) {
+    return tag_int, -1, tag_int, 0, tag_err,
+            message("host/net::tcp_listen_shared unsupported on windows")
+}
+
 func tcp_accept(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int) {
     if fd_tag == tag_big || fd < 0 {
         return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_err,
@@ -2380,6 +2392,22 @@ func sock_write_nb(fd_tag: int, fd: int, data_tag: int, data: int) (int, int, in
         return tag_int, 0, tag_bool, 0, tag_err, os_error(0 - (if ec == 0 { 1 } else { ec }))
     }
     return tag_int, sent, tag_bool, 0, tag_err, 0
+}
+
+func sock_write_two_nb(
+    fd_tag:    int,
+    fd:        int,
+    first_tag: int,
+    first:     int,
+    data_tag:  int,
+    data:      int,
+    from_tag:  int,
+    from:      int,
+    to_tag:    int,
+    to:        int
+) (int, int, int, int, int, int) {
+    return tag_int, 0, tag_bool, 0, tag_err,
+            message("host/net::sock_write_two_nb unsupported on windows")
 }
 
 func fill_bytes(count_tag: int, count: int) (int, int, int, int) {

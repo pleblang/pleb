@@ -753,6 +753,9 @@ func exports(name: str) list<(str, str)> {
                 ("write_bytes", "func(str, list<byte>) err")]
     } else if name == "host/net" {
         rows = [("tcp_listen", "func(str, int, int) (int, int, err)"),
+                ("tcp_listen_shared", "func(str, int, int) (int, int, err)"),
+                ("sock_write_two_nb",
+                "func(int, &list<byte>, &list<byte>, int, int) (int, bool, err)"),
                 ("tcp_accept", "func(int) (int, str, int, err)"),
                 ("tcp_connect", "func(str, int) (int, err)"),
                 ("tcp_connect_within", "func(str, int, int) (int, err)"),

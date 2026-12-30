@@ -169,6 +169,16 @@ func listen_tcp(host: str, port: int) (TcpListener, err) {
     return TcpListener{fd: fd, host: host, port: actual_port, closed: false}, noerr
 }
 
+# Like listen_tcp, but any number of these listeners can have the same host and port. Each connection goes to one of
+# them, picked by the kernel, so that several loops can accept without getting in each other's way. Linux only.
+func listen_tcp_shared(host: str, port: int) (TcpListener, err) {
+    empty := TcpListener{fd: -1, host: host.clone(), port: 0, closed: true}
+    if !valid_bind_port(port.clone()) { return empty, error("net: port out of range 0..65535") }
+    fd, actual_port, problem := net::tcp_listen_shared(host.clone(), port, clamp_backlog(4096))
+    if problem != noerr { return empty, problem }
+    return TcpListener{fd: fd, host: host, port: actual_port, closed: false}, noerr
+}
+
 # Accepts one incoming TCP connection on listener.
 func accept(listener: &TcpListener) (TcpConn, err) {
     empty := TcpConn{fd: -1, peer_host: "", peer_port: 0, closed: true}
@@ -397,6 +407,18 @@ func tcp_read_nb(conn: &TcpConn, max_len: int) (list<byte>, bool, bool, err) {
 func tcp_write_nb(conn: &TcpConn, data: list<byte>) (int, bool, err) {
     if conn.closed || conn.fd < 0 { return 0, false, error("net: connection is closed") }
     return net::sock_write_nb(conn.fd.clone(), data)
+}
+
+# Like tcp_write_nb with first and then data[from..to], in one go and without joining them.
+func tcp_write_two_nb(
+    conn:  &TcpConn,
+    first: &list<byte>,
+    data:  &list<byte>,
+    from:  int,
+    to:    int
+) (int, bool, err) {
+    if conn.closed || conn.fd < 0 { return 0, false, error("net: connection is closed") }
+    return net::sock_write_two_nb(conn.fd.clone(), first, data, from, to)
 }
 
 # Creates a new Linux epoll event-loop Poller.

@@ -1304,6 +1304,103 @@ def check_net_limits(program: Path) -> None:
                 s.close()
 
 
+SHARED_PLEB = r'''
+import std/io
+import std/net
+import std/sync
+
+# Counts the connections that a listener gets, until one says that it is the last.
+func take(l: net::TcpListener, seen: channel<int>) err {
+    for {
+        c, e1 := net::accept(&l)
+        if e1 != noerr { return e1 }
+        data, e2 := net::tcp_read(&c, 1)
+        if e2 != noerr { return e2 }
+        e3 := net::tcp_close(&mut c)
+        if e3 != noerr { return e3 }
+        e4 := seen.send(l.fd.clone())
+        if e4 != noerr { return e4 }
+    }
+}
+
+func main() err {
+    first, e1 := net::listen_tcp_shared("127.0.0.1", 0)
+    if e1 != noerr { return e1 }
+    second, e2 := net::listen_tcp_shared("127.0.0.1", first.port.clone())
+    if e2 != noerr { return e2 }
+    # Who doesn't want to share gets nothing.
+    third, e3 := net::listen_tcp("127.0.0.1", first.port.clone())
+    if e3 == noerr { return error("a listener that doesn't share got the port too") }
+    seen := sync::channel<int>(256)
+    a    := sync::spawn(take, first.clone(), seen.clone())
+    b    := sync::spawn(take, second.clone(), seen.clone())
+    for i := 0; i < 200; i = i + 1 {
+        c, e4 := net::dial_tcp("127.0.0.1", first.port.clone())
+        if e4 != noerr { return e4 }
+        n, e5 := net::tcp_write(&c, "x".bytes())
+        if e5 != noerr { return e5 }
+        e6 := net::tcp_close(&mut c)
+        if e6 != noerr { return e6 }
+    }
+    ones := 0
+    for i := 0; i < 200; i = i + 1 {
+        fd, e7 := seen.recv()
+        if e7 != noerr { return e7 }
+        if fd == first.fd { ones = ones + 1 }
+    }
+    if ones == 0 || ones == 200 { return error("one listener got all of %s", ones.to_str()) }
+
+    # Two parts in one write.
+    l, e8 := net::listen_tcp("127.0.0.1", 0)
+    if e8 != noerr { return e8 }
+    out, e9 := net::dial_tcp("127.0.0.1", l.port.clone())
+    if e9 != noerr { return e9 }
+    inside, e10 := net::accept(&l)
+    if e10 != noerr { return e10 }
+    none: list<byte>
+    head := "head ".bytes()
+    body := "0123456789".bytes()
+    want := 0
+    for part in [(head.clone(), body.clone(), 2, 7), (none.clone(), body.clone(), 0, 10), (head.clone(), none.clone(), 0, 0),
+            (none.clone(), none.clone(), 0, 0)] {
+        n, would_block, e11 := net::tcp_write_two_nb(&out, &part.0, &part.1, part.2.clone(),
+                part.3.clone())
+        if e11 != noerr { return e11 }
+        if would_block || n != part.0.len() + part.3 - part.2 { return error("wrote %s", n.to_str()) }
+        want = want + n
+    }
+    for bad in [(-1, 3), (4, 3), (0, 11)] {
+        n, would_block, e12 := net::tcp_write_two_nb(&out, &head, &body, bad.0.clone(), bad.1.clone())
+        if e12 == noerr { return error("took a range that isn't there") }
+    }
+    got: list<byte>
+    for got.len() < want {
+        more, e13 := net::tcp_read(&inside, 100)
+        if e13 != noerr { return e13 }
+        got = got + more
+    }
+    if got != "head 234560123456789head ".bytes() { return error("other bytes came") }
+    # A peer that reads nothing: at some point there is no more room.
+    big: list<byte>
+    for i := 0; i < 100000; i = i + 1 { big.push(0x61) }
+    full := false
+    for i := 0; i < 1000 && !full; i = i + 1 {
+        n, would_block, e14 := net::tcp_write_two_nb(&out, &head, &big, 0, 100000)
+        if e14 != noerr { return e14 }
+        full = would_block
+    }
+    if !full { return error("it never filled up") }
+    return io::print("ok " + ones.to_str())
+}
+'''
+
+
+def check_shared(compiler: Path, tmp: Path) -> str:
+    out = build_and_run(compiler, SHARED_PLEB, "shared", tmp, [])
+    assert out.startswith("ok "), out
+    return out.strip()
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2129,6 +2226,9 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. Listeners that share a port, and writes in two parts
+        print(f"  [ok] shared listeners ({check_shared(compiler, tmp)})")
 
         elapsed = time.monotonic() - t0
         print(

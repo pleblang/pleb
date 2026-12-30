@@ -243,6 +243,11 @@ func sys_connect() int {
     return 42
 }
 
+func sys_sendmsg() int {
+    if raw::arch() == 1 { return 211 }
+    return 46
+}
+
 func sys_sendto() int {
     if raw::arch() == 1 { return 206 }
     return 44
@@ -1635,13 +1640,14 @@ func set_sockopt_int(fd: int, level: int, optname: int, val: int) {
     raw::free(buf, 8)
 }
 
-func tcp_listen(
+func listen_on(
     ip_tag:   int,
     ip:       int,
     port_tag: int,
     port:     int,
     back_tag: int,
-    backlog:  int
+    backlog:  int,
+    shared:   bool
 ) (int, int, int, int, int, int) {
     if port_tag == tag_big || port < 0 || port > 65535 {
         return tag_int, -1, tag_int, 0, tag_err, message("port must be between 0 and 65535")
@@ -1657,6 +1663,8 @@ func tcp_listen(
         raw::free(sa, 16)
         return tag_int, -1, tag_int, 0, tag_err, os_error(fd)
     }
+    # SOL_SOCKET (1), SO_REUSEPORT (15)
+    if shared { set_sockopt_int(fd.clone(), 1, 15, 1) }
     # SOL_SOCKET (1), SO_REUSEADDR (2)
     set_sockopt_int(fd.clone(), 1, 2, 1)
     bres := call(sys_bind(), fd.clone(), sa.clone(), 16, 0)
@@ -1683,6 +1691,30 @@ func tcp_listen(
         return tag_int, -1, tag_int, 0, tag_err, os_error(gres)
     }
     return tag_int, fd, tag_int, bound_port, tag_err, 0
+}
+
+func tcp_listen(
+    ip_tag:   int,
+    ip:       int,
+    port_tag: int,
+    port:     int,
+    back_tag: int,
+    backlog:  int
+) (int, int, int, int, int, int) {
+    t1, fd, t2, bound, t3, e := listen_on(ip_tag, ip, port_tag, port, back_tag, backlog, false)
+    return t1, fd, t2, bound, t3, e
+}
+
+func tcp_listen_shared(
+    ip_tag:   int,
+    ip:       int,
+    port_tag: int,
+    port:     int,
+    back_tag: int,
+    backlog:  int
+) (int, int, int, int, int, int) {
+    t1, fd, t2, bound, t3, e := listen_on(ip_tag, ip, port_tag, port, back_tag, backlog, true)
+    return t1, fd, t2, bound, t3, e
 }
 
 func tcp_accept(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int) {
@@ -2284,6 +2316,45 @@ func sock_write_nb(fd_tag: int, fd: int, data_tag: int, data: int) (int, int, in
     if owned == 1 { raw::free(buf, length + 1) }
     if sent == -11 { return tag_int, 0, tag_bool, 1, tag_err, 0 }
     if sent < 0 { return tag_int, 0, tag_bool, 0, tag_err, os_error(sent) }
+    return tag_int, sent, tag_bool, 0, tag_err, 0
+}
+
+func sock_write_two_nb(
+    fd_tag:    int,
+    fd:        int,
+    first_tag: int,
+    first:     int,
+    data_tag:  int,
+    data:      int,
+    from_tag:  int,
+    from:      int,
+    to_tag:    int,
+    to:        int
+) (int, int, int, int, int, int) {
+    head := if first_tag == tag_ref { raw::load(first.clone(), 8) } else { first }
+    body := if data_tag == tag_ref { raw::load(data.clone(), 8) } else { data }
+    if fd_tag == tag_big || from_tag == tag_big || to_tag == tag_big || from < 0 || to < from ||
+            to > raw::load(body.clone(), 8) {
+        return tag_int, 0, tag_bool, 0, tag_err, message("invalid socket write")
+    }
+    b1, n1, owned1 := bytes_ptr_or_buf(head.clone())
+    b2, n2, owned2 := bytes_ptr_or_buf(body.clone())
+    # struct msghdr, and behind it two struct iovec.
+    msg := raw::alloc(96)
+    for at := 0; at < 56; at = at + 8 { raw::store(msg.clone(), at.clone(), 0) }
+    raw::store(msg.clone(), 16, msg + 56)
+    raw::store(msg.clone(), 24, 2)
+    raw::store(msg.clone(), 56, b1.clone())
+    raw::store(msg.clone(), 64, n1.clone())
+    raw::store(msg.clone(), 72, b2 + from)
+    raw::store(msg.clone(), 80, to - from)
+    # MSG_NOSIGNAL (16384) | MSG_DONTWAIT (64)
+    sent := call(sys_sendmsg(), fd.clone(), msg.clone(), 16448, 0)
+    raw::free(msg.clone(), 96)
+    if owned1 == 1 { raw::free(b1.clone(), n1 + 1) }
+    if owned2 == 1 { raw::free(b2.clone(), n2 + 1) }
+    if sent == -11 { return tag_int, 0, tag_bool, 1, tag_err, 0 }
+    if sent < 0 { return tag_int, 0, tag_bool, 0, tag_err, os_error(sent.clone()) }
     return tag_int, sent, tag_bool, 0, tag_err, 0
 }
 
