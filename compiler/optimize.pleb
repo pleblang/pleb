@@ -1696,7 +1696,7 @@ func inline_small_vm(functions: list<Function>, round: int) list<Function> {
                         if need_end {
                             new_code.push(("label", 0, 0, 0, end_lbl, []))
                         }
-                        for si := 0; si < cl_types.len(); si = si + 1 {
+                        for si := cl_types.len() - 1; si >= 0; si = si - 1 {
                             if counted_type(at_str(&cl_types, si.clone())) {
                                 new_code.push(("clear", at_int(&smap, si.clone()), 0, 0, "", []))
                             }
@@ -1718,12 +1718,522 @@ func inline_small_vm(functions: list<Function>, round: int) list<Function> {
     return out
 }
 
+func is_plain_scalar_vm(ty: str) bool {
+    return ty == "int" || ty == "float" || ty == "bool" || ty == "byte"
+}
+
+func alias_read(s: int, epoch: int, a_epoch: &list<int>, a_src: &list<int>) int {
+    if s >= 0 && s < a_epoch.len() && at_int(a_epoch, s.clone()) == epoch {
+        return at_int(a_src, s)
+    }
+    return s
+}
+
+func rewrite_instr_reads(ins: &Instr, epoch: int, a_epoch: &list<int>, a_src: &list<int>) Instr {
+    op   := ins.0.clone()
+    a    := ins.1.clone()
+    b    := ins.2.clone()
+    c    := ins.3.clone()
+    text := ins.4.clone()
+    sl   := ins.5.clone()
+    if op == "copy" || op == "move" || op == "not" || op == "neg" || op == "to_str" ||
+            op == "field" || op == "variant" || op == "is_some" || op == "load-ref" {
+        nb := alias_read(b, epoch, a_epoch, a_src)
+        return (op, a, nb, c, text, sl)
+    }
+    if op == "branch" || op == "invariant" {
+        na := alias_read(a, epoch, a_epoch, a_src)
+        return (op, na, b, c, text, sl)
+    }
+    if op == "print" || op == "retag" {
+        nc := alias_read(c, epoch, a_epoch, a_src)
+        return (op, a, b, nc, text, sl)
+    }
+    if op == "store-ref" {
+        na := alias_read(a, epoch.clone(), a_epoch, a_src)
+        nb := alias_read(b, epoch, a_epoch, a_src)
+        return (op, na, nb, c, text, sl)
+    }
+    if op == "binary" {
+        nb := alias_read(b, epoch.clone(), a_epoch, a_src)
+        nc := alias_read(c, epoch, a_epoch, a_src)
+        return (op, a, nb, nc, text, sl)
+    }
+    if op == "call" || op == "rt" || op == "record" || op == "raw" ||
+            op == "return" || op == "return-fast" {
+        nsl: list<int>
+        for s in sl { nsl.push(alias_read(s, epoch.clone(), a_epoch, a_src)) }
+        return (op, a, b, c, text, nsl)
+    }
+    if op == "call-indirect" {
+        na := alias_read(a, epoch.clone(), a_epoch, a_src)
+        nsl: list<int>
+        for s in sl { nsl.push(alias_read(s, epoch.clone(), a_epoch, a_src)) }
+        return (op, na, b, c, text, nsl)
+    }
+    return ins.clone()
+}
+
+func lower_rt_clone_vm(fn: Function, runtime: str) Function {
+    name, params_len, results_len, frame, code, types := fn
+    clone_name := runtime + "clone"
+    out: list<Instr>
+    changed := false
+    for idx := 0; idx < code.len(); idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        if ins.0 == "rt" && ins.3 == 1 && ins.5.len() == 1 && ins.4 == clone_name {
+            out.push(("copy", ins.2, at_int(&ins.5, 0), 0, "", []))
+            changed = true
+        } else {
+            out.push(ins)
+        }
+    }
+    if !changed { return (name, params_len, results_len, frame, code, types) }
+    return (name, params_len, results_len, frame, out, types)
+}
+
+func propagate_copies_vm(fn: Function) Function {
+    name, params_len, results_len, frame, code, types := fn
+    nslots := types.len()
+    uses, addrs := count_uses_and_addrs(&code, nslots.clone())
+    def_cnt: list<int>
+    for s := 0; s < nslots; s = s + 1 { def_cnt.push(0) }
+    for idx := 0; idx < code.len(); idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        ws, wc := instr_written_range(&ins)
+        for k := 0; k < wc; k = k + 1 {
+            s := ws + k
+            if s >= 0 && s < nslots { def_cnt[s] = at_int(&def_cnt, s.clone()) + 1 }
+        }
+    }
+
+    # Global immutable-parameter scalar alias pre-pass.
+    imm_param: list<bool>
+    g_epoch: list<int>
+    g_src: list<int>
+    for s := 0; s < nslots; s = s + 1 {
+        is_ip := s < params_len && at_int(&def_cnt, s.clone()) == 0 &&
+                !at_bool(&addrs, s.clone()) && is_plain_scalar_vm(at_str(&types, s.clone()))
+        imm_param.push(is_ip)
+        g_epoch.push(0)
+        g_src.push(0)
+    }
+    has_g := false
+    for idx := 0; idx < code.len(); idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        if ins.0 == "copy" && ins.1 >= params_len && ins.1 < nslots &&
+                at_int(&def_cnt, ins.1.clone()) == 1 && !at_bool(&addrs, ins.1.clone()) &&
+                ins.2 >= 0 && ins.2 < params_len && at_bool(&imm_param, ins.2.clone()) &&
+                is_plain_scalar_vm(at_str(&types, ins.1.clone())) &&
+                at_str(&types, ins.1.clone()) == at_str(&types, ins.2.clone()) {
+            g_epoch[ins.1.clone()] = 1
+            g_src[ins.1] = ins.2.clone()
+            has_g = true
+        }
+    }
+    base_code := code
+    if has_g {
+        rewritten: list<Instr>
+        for idx := 0; idx < base_code.len(); idx = idx + 1 {
+            ins := at_instr(&base_code, idx.clone())
+            if ins.0 == "move" && ins.2 >= 0 && ins.2 < nslots &&
+                    at_int(&g_epoch, ins.2.clone()) == 1 {
+                rewritten.push(("copy", ins.1, at_int(&g_src, ins.2), 0, "", []))
+            } else {
+                rewritten.push(rewrite_instr_reads(&ins, 1, &g_epoch, &g_src))
+            }
+        }
+        base_code = rewritten
+    }
+
+    # Basic-block scalar copy propagation.
+    a_epoch: list<int>
+    a_src: list<int>
+    for s := 0; s < nslots; s = s + 1 {
+        a_epoch.push(0)
+        a_src.push(0)
+    }
+    epoch := 1
+    active: list<int>
+    step1: list<Instr>
+    for idx := 0; idx < base_code.len(); idx = idx + 1 {
+        ins := at_instr(&base_code, idx.clone())
+        if ins.0 == "label" {
+            epoch = epoch + 1
+            active = []
+            step1.push(ins)
+            continue
+        }
+        cur := ins.clone()
+        if ins.0 == "move" {
+            src_aliased := alias_read(ins.2.clone(), epoch.clone(), &a_epoch, &a_src)
+            if src_aliased != ins.2 {
+                cur = ("copy", ins.1.clone(), src_aliased, 0, "", [])
+            }
+        } else {
+            cur = rewrite_instr_reads(&ins, epoch.clone(), &a_epoch, &a_src)
+        }
+        if cur.0 == "copy" && cur.1 == cur.2 { continue }
+        # Invalidate written slots and any aliases sourced from them.
+        if cur.0 == "clear" {
+            w := cur.1.clone()
+            if w >= 0 && w < nslots {
+                a_epoch[w.clone()] = 0
+                for act in active.clone() {
+                    if at_int(&a_epoch, act.clone()) == epoch &&
+                            at_int(&a_src, act.clone()) == w {
+                        a_epoch[act] = 0
+                    }
+                }
+            }
+        }
+        if cur.0 == "move" {
+            w := cur.2.clone()
+            if w >= 0 && w < nslots {
+                a_epoch[w.clone()] = 0
+                for act in active.clone() {
+                    if at_int(&a_epoch, act.clone()) == epoch &&
+                            at_int(&a_src, act.clone()) == w {
+                        a_epoch[act] = 0
+                    }
+                }
+            }
+        }
+        ws, wc := instr_written_range(&cur)
+        for k := 0; k < wc; k = k + 1 {
+            w := ws + k
+            if w >= 0 && w < nslots {
+                a_epoch[w.clone()] = 0
+                for act in active.clone() {
+                    if at_int(&a_epoch, act.clone()) == epoch &&
+                            at_int(&a_src, act.clone()) == w {
+                        a_epoch[act] = 0
+                    }
+                }
+            }
+        }
+        if cur.0 == "copy" && cur.1 != cur.2 && cur.1 >= 0 && cur.1 < nslots &&
+                cur.2 >= 0 && cur.2 < nslots &&
+                !at_bool(&addrs, cur.1.clone()) && !at_bool(&addrs, cur.2.clone()) &&
+                is_plain_scalar_vm(at_str(&types, cur.1.clone())) &&
+                at_str(&types, cur.1.clone()) == at_str(&types, cur.2.clone()) {
+            a_epoch[cur.1.clone()] = epoch.clone()
+            a_src[cur.1.clone()] = cur.2.clone()
+            active.push(cur.1.clone())
+        }
+        step1.push(cur)
+    }
+
+    # Dead pure instruction removal + redundant clear elision + copy;clear -> move.
+    uses2, addrs2 := count_uses_and_addrs(&step1, nslots.clone())
+    ke_epoch := 1
+    known_empty: list<int>
+    for s := 0; s < nslots; s = s + 1 {
+        known_empty.push(if s >= params_len { ke_epoch.clone() } else { 0 })
+    }
+    step2: list<Instr>
+    i := 0
+    for i < step1.len() {
+        cur := at_instr(&step1, i.clone())
+        op  := cur.0.clone()
+        if op == "label" {
+            ke_epoch = ke_epoch + 1
+            step2.push(cur)
+            i = i + 1
+            continue
+        }
+        if (op == "const" || op == "str" || op == "fn-addr" ||
+                (op == "copy" && cur.1 >= 0 && cur.1 < nslots &&
+                is_plain_scalar_vm(at_str(&types, cur.1.clone())))) &&
+                cur.1 >= params_len && cur.1 < nslots &&
+                at_int(&uses2, cur.1.clone()) == 0 && !at_bool(&addrs2, cur.1.clone()) {
+            i = i + 1
+            continue
+        }
+        if op == "copy" && i + 1 < step1.len() {
+            nxt := at_instr(&step1, i.clone() + 1)
+            if nxt.0 == "clear" && nxt.1 == cur.2 && cur.1 != cur.2 &&
+                    cur.2 >= 0 && cur.2 < nslots &&
+                    counted_type(at_str(&types, cur.2.clone())) &&
+                    !at_str(&types, cur.2.clone()).starts_with("~") &&
+                    !at_bool(&addrs2, cur.2.clone()) {
+                step2.push(("move", cur.1.clone(), cur.2.clone(), 0, "", []))
+                if cur.1 >= 0 && cur.1 < nslots { known_empty[cur.1.clone()] = 0 }
+                known_empty[cur.2.clone()] = ke_epoch.clone()
+                i = i + 2
+                continue
+            }
+        }
+        if op == "clear" {
+            s := cur.1.clone()
+            if s < 0 || s >= nslots || !counted_type(at_str(&types, s.clone())) {
+                i = i + 1
+                continue
+            }
+            if !at_bool(&addrs2, s.clone()) && at_int(&known_empty, s.clone()) == ke_epoch {
+                i = i + 1
+                continue
+            }
+            known_empty[s] = ke_epoch.clone()
+            step2.push(cur)
+            i = i + 1
+            continue
+        }
+        if op == "move" {
+            if cur.1 >= 0 && cur.1 < nslots { known_empty[cur.1.clone()] = 0 }
+            if cur.2 >= 0 && cur.2 < nslots && !at_bool(&addrs2, cur.2.clone()) {
+                known_empty[cur.2.clone()] = ke_epoch.clone()
+            }
+            step2.push(cur)
+            i = i + 1
+            continue
+        }
+        ws, wc := instr_written_range(&cur)
+        for k := 0; k < wc; k = k + 1 {
+            s := ws + k
+            if s >= 0 && s < nslots { known_empty[s] = 0 }
+        }
+        if op == "call" || op == "call-indirect" || op == "rt" || op == "store-ref" {
+            for s := 0; s < nslots; s = s + 1 {
+                if at_bool(&addrs2, s.clone()) { known_empty[s] = 0 }
+            }
+        }
+        step2.push(cur)
+        i = i + 1
+    }
+    return (name, params_len, results_len, frame, step2, types)
+}
+
+func coalesce_moves_vm(fn: Function) Function {
+    name, params_len, results_len, frame, code, types := fn
+    nslots := types.len()
+    uses, addrs := count_uses_and_addrs(&code, nslots.clone())
+    def_cnt: list<int>
+    for s := 0; s < nslots; s = s + 1 { def_cnt.push(0) }
+    for idx := 0; idx < code.len(); idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        ws, wc := instr_written_range(&ins)
+        for k := 0; k < wc; k = k + 1 {
+            s := ws + k
+            if s >= 0 && s < nslots { def_cnt[s] = at_int(&def_cnt, s.clone()) + 1 }
+        }
+    }
+    out: list<Instr>
+    idx := 0
+    for idx < code.len() {
+        p := at_instr(&code, idx.clone())
+        if idx + 1 < code.len() {
+            nxt := at_instr(&code, idx.clone() + 1)
+            if nxt.0 == "move" || nxt.0 == "copy" {
+                t          := nxt.2.clone()
+                dst        := nxt.1.clone()
+                pop        := p.0.clone()
+                is_coal_op := pop == "const" || pop == "str" || pop == "fn-addr" ||
+                        pop == "binary" || pop == "not" || pop == "neg" ||
+                        pop == "to_str" || pop == "record" || (pop == "raw" && p.1 >= 0)
+                if is_coal_op && t >= params_len && t < nslots &&
+                        dst >= 0 && dst < nslots && dst != t && p.1 == t &&
+                        at_int(&uses, t.clone()) == 1 && at_int(&def_cnt, t.clone()) == 1 &&
+                        !at_bool(&addrs, t.clone()) && !at_bool(&addrs, dst.clone()) {
+                    pt := at_str(&types, t.clone())
+                    dt := at_str(&types, dst.clone())
+                    if pt == dt && !pt.starts_with("~") && !pt.starts_with("&") {
+                        out.push((p.0, dst, p.2, p.3, p.4, p.5))
+                        uses[t.clone()] = 0
+                        idx = idx + 2
+                        if idx < code.len() {
+                            clr := at_instr(&code, idx.clone())
+                            if clr.0 == "clear" && clr.1 == t { idx = idx + 1 }
+                        }
+                        continue
+                    }
+                }
+            }
+        }
+        if (p.0 == "copy" || p.0 == "move") && p.1 == p.2 {
+            idx = idx + 1
+            continue
+        }
+        out.push(p)
+        idx = idx + 1
+    }
+    return (name, params_len, results_len, frame, out, types)
+}
+
+func pack_bb_temps_vm(fn: Function) Function {
+    name, params_len, results_len, frame, code, types := fn
+    nslots := types.len()
+    n_ins  := code.len()
+    if n_ins == 0 || nslots <= params_len {
+        return (name, params_len, results_len, frame, code, types)
+    }
+    uses, addrs := count_uses_and_addrs(&code, nslots.clone())
+    bb_of: list<int>
+    bb := 0
+    for idx := 0; idx < n_ins; idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        op  := ins.0.clone()
+        if op == "label" {
+            bb = bb + 1
+            bb_of.push(bb.clone())
+        } else {
+            bb_of.push(bb.clone())
+            if op == "jump" || op == "branch" || op == "return" || op == "return-fast" {
+                bb = bb + 1
+            }
+        }
+    }
+    def_cnt: list<int>
+    def_pos: list<int>
+    def_ok: list<bool>
+    last_use: list<int>
+    same_bb_ok: list<bool>
+    for s := 0; s < nslots; s = s + 1 {
+        def_cnt.push(0)
+        def_pos.push(-1)
+        def_ok.push(false)
+        last_use.push(-1)
+        same_bb_ok.push(true)
+    }
+    for idx := 0; idx < n_ins; idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        op  := ins.0.clone()
+        ws, wc := instr_written_range(&ins)
+        is_single_op := ((op == "const" || op == "copy" || op == "move" || op == "binary" ||
+                op == "not" || op == "neg" || (op == "raw" && ins.1 >= 0) ||
+                op == "variant" || op == "is_some" || op == "retag") &&
+                wc == 1 && ws == ins.1)
+        for k := 0; k < wc; k = k + 1 {
+            s := ws + k
+            if s >= 0 && s < nslots {
+                def_cnt[s.clone()] = at_int(&def_cnt, s.clone()) + 1
+                def_pos[s.clone()] = idx.clone()
+                def_ok[s] = is_single_op.clone()
+            }
+        }
+    }
+    for idx := 0; idx < n_ins; idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        for r in instr_reads(&ins) {
+            if r >= 0 && r < nslots {
+                dp := at_int(&def_pos, r.clone())
+                if dp < 0 || idx <= dp ||
+                        at_int(&bb_of, idx.clone()) != at_int(&bb_of, dp) {
+                    same_bb_ok[r.clone()] = false
+                }
+                if idx > at_int(&last_use, r.clone()) {
+                    last_use[r] = idx.clone()
+                }
+            }
+        }
+    }
+    packable: list<bool>
+    any_packable := false
+    for s := 0; s < nslots; s = s + 1 {
+        ok := s >= params_len && is_plain_scalar_vm(at_str(&types, s.clone())) &&
+                !at_bool(&addrs, s.clone()) && at_int(&def_cnt, s.clone()) == 1 &&
+                at_bool(&def_ok, s.clone()) && at_int(&uses, s.clone()) >= 1 &&
+                at_bool(&same_bb_ok, s.clone()) &&
+                at_int(&last_use, s.clone()) > at_int(&def_pos, s.clone())
+        packable.push(ok.clone())
+        if ok { any_packable = true }
+    }
+    if !any_packable {
+        return (name, params_len, results_len, frame, code, types)
+    }
+    smap: list<int>
+    new_types: list<str>
+    for s := 0; s < nslots; s = s + 1 {
+        smap.push(-1)
+    }
+    for s := 0; s < nslots; s = s + 1 {
+        if !at_bool(&packable, s.clone()) &&
+                (s < params_len || at_int(&uses, s.clone()) > 0 ||
+                at_int(&def_cnt, s.clone()) > 0) {
+            smap[s.clone()] = new_types.len()
+            new_types.push(at_str(&types, s.clone()))
+        }
+    }
+    def_at: list<int>
+    for idx := 0; idx < n_ins; idx = idx + 1 { def_at.push(-1) }
+    rel_head: list<int>
+    for idx := 0; idx < n_ins; idx = idx + 1 { rel_head.push(-1) }
+    rel_next: list<int>
+    for s := 0; s < nslots; s = s + 1 { rel_next.push(-1) }
+    for s := 0; s < nslots; s = s + 1 {
+        if at_bool(&packable, s.clone()) {
+            dp := at_int(&def_pos, s.clone())
+            if dp >= 0 && dp < n_ins { def_at[dp] = s.clone() }
+        }
+    }
+    free_int: list<int>
+    free_flt: list<int>
+    free_bool: list<int>
+    free_byte: list<int>
+    for idx := 0; idx < n_ins; idx = idx + 1 {
+        ds := at_int(&def_at, idx.clone())
+        if ds >= 0 {
+            dty := at_str(&types, ds.clone())
+            ns  := -1
+            if dty == "int" && free_int.len() > 0 {
+                p := free_int.pop()
+                if p.is_some { ns = p.value }
+            } else if dty == "float" && free_flt.len() > 0 {
+                p := free_flt.pop()
+                if p.is_some { ns = p.value }
+            } else if dty == "bool" && free_bool.len() > 0 {
+                p := free_bool.pop()
+                if p.is_some { ns = p.value }
+            } else if dty == "byte" && free_byte.len() > 0 {
+                p := free_byte.pop()
+                if p.is_some { ns = p.value }
+            }
+            if ns < 0 {
+                ns = new_types.len()
+                new_types.push(dty)
+            }
+            smap[ds.clone()] = ns
+            lu := at_int(&last_use, ds.clone())
+            if lu >= 0 && lu < n_ins {
+                rel_next[ds.clone()] = at_int(&rel_head, lu.clone())
+                rel_head[lu] = ds
+            }
+        }
+        ended := at_int(&rel_head, idx.clone())
+        for ended >= 0 {
+            nxt_e := at_int(&rel_next, ended.clone())
+            ety   := at_str(&types, ended.clone())
+            eslot := at_int(&smap, ended)
+            if ety == "int" { free_int.push(eslot) }
+            else if ety == "float" { free_flt.push(eslot) }
+            else if ety == "bool" { free_bool.push(eslot) }
+            else if ety == "byte" { free_byte.push(eslot) }
+            ended = nxt_e
+        }
+    }
+    new_code: list<Instr>
+    for idx := 0; idx < n_ins; idx = idx + 1 {
+        ins := at_instr(&code, idx.clone())
+        if ins.0 == "clear" {
+            cs := ins.1.clone()
+            if cs < 0 || cs >= nslots { continue }
+            mapped := at_int(&smap, cs)
+            if mapped < 0 || is_plain_scalar_vm(at_str(&new_types, mapped)) { continue }
+        }
+        new_code.push(remap_instr(&ins, &smap, ""))
+    }
+    return (name, params_len, results_len, new_types.len(), new_code, new_types)
+}
+
 func optimize_program_vm(functions: list<Function>, runtime: str) list<Function> {
     work: list<Function>
     for fn in functions {
-        cur := strip_unreachable(fn)
+        cur := lower_rt_clone_vm(fn, runtime.clone())
+        cur = strip_unreachable(cur)
         cur = hoist_literals(cur, runtime.clone())
         cur = fold_and_coalesce(cur)
+        cur = propagate_copies_vm(cur)
+        cur = coalesce_moves_vm(cur)
         cur = strip_unreachable(cur)
         cur = compact_slots(cur)
         work.push(cur)
@@ -1733,6 +2243,8 @@ func optimize_program_vm(functions: list<Function>, runtime: str) list<Function>
         next: list<Function>
         for fn in work {
             cur := fold_and_coalesce(fn)
+            cur = propagate_copies_vm(cur)
+            cur = coalesce_moves_vm(cur)
             cur = strip_unreachable(cur)
             cur = compact_slots(cur)
             next.push(cur)
@@ -1744,7 +2256,11 @@ func optimize_program_vm(functions: list<Function>, runtime: str) list<Function>
         cur := hoist_literals(fn, runtime.clone())
         cur = hoist_scalar_consts(cur)
         cur = fold_and_coalesce(cur)
+        cur = propagate_copies_vm(cur)
+        cur = coalesce_moves_vm(cur)
+        cur = fold_and_coalesce(cur)
         cur = strip_unreachable(cur)
+        cur = pack_bb_temps_vm(cur)
         cur = compact_slots(cur)
         out.push(cur)
     }

@@ -136,11 +136,15 @@ func resolve_labels(
             }
             vcode.push(vm::VmInstr{op: op, a: a, b: b, c: c, text: text, slots: slots})
         }
+        skinds: list<byte>
+        for sty in slot_types { skinds.push(vm::slot_kind_byte(sty)) }
+        for skinds.len() < slcnt { skinds.push(0x00) }
         vm_funcs.push(vm::VmFunc{
                 name: label,
                 param_count: pcnt,
                 result_count: rcnt,
                 slot_count: slcnt,
+                slot_kinds: skinds,
                 code: vcode,
                 })
     }
@@ -735,9 +739,6 @@ func gen_value(
                     desc: t.desc,
                     items: items,
                     bytes: [],
-                    entries: [],
-                    index: map<str, int>{},
-                    dead: 0,
                     })
             vals.push(vm::VmVal.v_obj(oid))
             continue

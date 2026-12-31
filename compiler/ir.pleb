@@ -223,6 +223,21 @@ func clear_temps(ctx: &mut Lowering, start: int) {
     }
 }
 
+func clear_temps_range(ctx: &mut Lowering, start: int, stop: int) {
+    limit := if stop < ctx.types.len() { stop } else { ctx.types.len() }
+    for slot := start.clone(); slot < limit; slot = slot + 1 {
+        if ctx.pinned[slot.clone()].clone() { continue }
+        type_name := ctx.types[slot.clone()].clone()
+        if type_name == "int" || type_name == "bool" || type_name == "byte" || type_name ==
+                "float" ||
+                type_name.starts_with("func(") || type_name.starts_with("~") ||
+                type_name.starts_with("&") {
+            continue
+        }
+        emit(ctx, "clear", slot.clone(), 0, 0, "", [])
+    }
+}
+
 func strip_reference(type_name: str) str {
     if type_name.starts_with("~") { return type_name.slice(1, type_name.len()) }
     if type_name.starts_with("&mut ") { return type_name.slice(5, type_name.len()) }
@@ -2740,6 +2755,12 @@ func lower_body(
             clear_temps(&mut ctx, id)
             continue
         }
+        if action == "clear-range" {
+            stop_opt := text.to_int()
+            stop     := if stop_opt.is_some { stop_opt.value } else { ctx.types.len() }
+            clear_temps_range(&mut ctx, id, stop)
+            continue
+        }
         if action == "scope-end" {
             mark := ctx.marks.pop()
             if mark.is_some { ctx.names = ctx.names.slice(0, mark.value) }
@@ -2946,15 +2967,16 @@ func lower_body(
             slot, type_name, problem := expression(&mut ctx, src, strings, node.4[0].clone(),
                     "bool")
             if problem != noerr { return empty, problem }
-            yes   := new_label(&mut ctx)
-            no    := new_label(&mut ctx)
-            after := new_label(&mut ctx)
+            cond_end := ctx.types.len()
+            yes      := new_label(&mut ctx)
+            no       := new_label(&mut ctx)
+            after    := new_label(&mut ctx)
             emit(&mut ctx, "branch", slot, 0, 0, yes.clone() + " " + no.clone(), [])
             emit(&mut ctx, "label", 0, 0, 0, yes, [])
-            clear_temps(&mut ctx, start.clone())
+            clear_temps_range(&mut ctx, start.clone(), cond_end.clone())
             tasks.push(("label", 0, after.clone()))
             if node.4.len() > 2 { tasks.push(("stmt", node.4[2].clone(), "")) }
-            tasks.push(("clear", start, ""))
+            tasks.push(("clear-range", start, cond_end.to_str()))
             tasks.push(("label", 0, no))
             tasks.push(("jump", 0, after))
             tasks.push(("stmt", node.4[1].clone(), ""))
