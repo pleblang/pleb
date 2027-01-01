@@ -1016,13 +1016,13 @@ func intrinsic(asm: &mut Asm, dst: int, name: str, operands: list<int>, runtime:
         sym   := name.slice(4, name.len())
         count := operands.len()
         if os == "macos" {
-            is_open     := sym == "_open" && count == 3
+            is_variadic := (sym == "_open" || sym == "_fcntl") && count == 3
             stack_slots := if count > 8 { count - 8 } else { 0 }
-            if is_open && stack_slots < 1 { stack_slots = 1 }
+            if is_variadic && stack_slots < 1 { stack_slots = 1 }
             if stack_slots % 2 == 1 { stack_slots = stack_slots + 1 }
             alloc_bytes := 8 * stack_slots
             if alloc_bytes > 0 { a64::sub_imm(asm, sp, alloc_bytes.clone()) }
-            if is_open {
+            if is_variadic {
                 word(asm, x9, &operands, 2)
                 a64::store(asm, sp, 0, x9)
             }
