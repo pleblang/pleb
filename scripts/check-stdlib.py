@@ -25,8 +25,10 @@ Exercises Tiers 1, 2, and 3 of the Pleb standard library end-to-end:
 import argparse
 import concurrent.futures
 import gzip
+import ipaddress
 import math
 from pathlib import Path
+import random
 import shutil
 import socket
 import ssl
@@ -1262,6 +1264,110 @@ func main() err {
 '''
 
 
+IPV6_PLEB = r'''
+import std/io
+import std/net
+import std/os
+import std/str
+
+# Says for each text whether it is an IPv6 address, by std/net and by the runtime.
+func addresses_mode(texts: list<str>) err {
+    for text in texts {
+        listener, e1 := net::listen_tcp(text.clone(), 0)
+        read := true
+        if e1 != noerr { read = !str::contains(e1.to_str(), "invalid IP address") } else {
+            e2 := net::close_listener(&mut listener)
+            if e2 != noerr { return e2 }
+        }
+        e3 := io::print((if net::is_valid_ipv6(text) { "yes " } else { "no " }) + (if read { "yes" } else { "no" }))
+        if e3 != noerr { return e3 }
+    }
+    return noerr
+}
+
+# Accepts on all addresses, says who came, and dials itself over IPv6 last.
+func peers_mode() err {
+    listener, e1 := net::listen_tcp("::", 0)
+    if e1 != noerr { return e1 }
+    e2 := io::print(listener.port.to_str())
+    if e2 != noerr { return e2 }
+    for {
+        conn, e3 := net::accept(&listener)
+        if e3 != noerr { return e3 }
+        e4 := io::print(conn.peer_host.clone())
+        if e4 != noerr { return e4 }
+        data, e5 := net::tcp_read(&conn, 10)
+        if e5 != noerr { return e5 }
+        e6 := net::tcp_close(&mut conn)
+        if e6 != noerr { return e6 }
+        if data.len() > 0 { break }
+    }
+    mine, e7 := net::dial_tcp_within("::1", listener.port.clone(), 1000)
+    if e7 != noerr { return e7 }
+    # Without waiting: the connection is there already.
+    other, there, e8 := net::accept_nb(&listener)
+    if e8 != noerr { return e8 }
+    return if there && other.peer_host == "::1" { noerr } else { error("peer %s", other.peer_host) }
+}
+
+func main() err {
+    args, problem := os::args()
+    if problem != noerr { return problem }
+    if args[0] == "addresses" { return addresses_mode(args.slice(1, args.len())) }
+    return peers_mode()
+}
+'''
+
+
+def check_ipv6(program: Path) -> None:
+    try:
+        socket.create_server(("::1", 0), family=socket.AF_INET6).close()
+    except OSError:
+        print("  [skip] IPv6: this system has none")
+        return
+    rnd = random.Random(4291)
+    texts = ["::", "::1", "1::", "2001:db8::1", "2001:DB8:0:0:8:800:200c:417A", "::ffff:10.0.0.1", "64:ff9b::192.0.2.33", "1:2:3:4:5:6:7::",
+             "::2:3:4:5:6:7:8", "1:2:3:4:5:6:1.2.3.4", ":", ":::", "1", "1:", ":1", "1::2::3", "1:2:3:4:5:6:7", "1:2:3:4:5:6:7:8:9",
+             "1:2:3:4:5:6:7:8::", "::1:2:3:4:5:6:7:8", "12345::", "g::", "::1.2.3", "::1.2.3.256", "::1.2.3.4:5", "1.2.3.4::", "[::1]", "::1%lo",
+             "1:2:3:4:5:6:7:1.2.3.4", " ::1", "::1 "]
+    pieces = ["::", ":", "0", "1", "ff", "ffff", "0db8", "1.2.3.4", "abcde", "."]
+    texts += ["".join(rnd.choice(pieces) for _ in range(rnd.randint(1, 12))) for _ in range(500)]
+    texts += [str(ipaddress.IPv6Address(rnd.randbytes(16))) for _ in range(50)]
+    # Without a colon it is not taken for IPv6.
+    texts = [t for t in texts if ":" in t]
+
+    def valid(text: str) -> bool:
+        try:
+            ipaddress.IPv6Address(text)
+        except ValueError:
+            return False
+        return "%" not in text
+    lines = subprocess.run([str(program), "addresses", *texts], check=True, capture_output=True, text=True, timeout=60).stdout.split("\n")
+    for text, line in zip(texts, lines):
+        word = "yes" if valid(text) else "no"
+        assert line == f"{word} {word}", f"{text!r}: want {word}, got {line}"
+
+    peers = ["::1", "127.0.0.1"]
+    # More addresses if we may give ourselves some.
+    for raw in ("2001:db8::1", "2001:db8:0:1:1:1:1:1", "2001:0:0:1::1", "2001:db8::1:0:0:1", "2001:db8:1:0:0:1:0:0", "fd00:0:1:0:1:0:1:0", "abcd:ef01:2345:6789:abcd:ef01:2345:6789"):
+        try:
+            if subprocess.run(["ip", "-6", "address", "add", raw + "/128", "dev", "lo", "nodad"], capture_output=True).returncode == 0:
+                peers.append(str(ipaddress.IPv6Address(raw)))
+        except FileNotFoundError:
+            break
+    with subprocess.Popen([str(program), "peers"], stdout=subprocess.PIPE, text=True) as p:
+        port = int(p.stdout.readline())
+        for i, peer in enumerate(peers):
+            to = "127.0.0.1" if "." in peer else "::1"
+            with socket.create_connection((to, port), 5, source_address=(peer, 0)) as s:
+                got = p.stdout.readline().strip()
+                assert got == peer, f"want the peer {peer}, got {got}"
+                if i + 1 == len(peers):
+                    s.sendall(b"x")
+        assert p.wait(10) == 0
+    print(f"  [ok] IPv6 ({len(texts)} addresses, {len(peers)} peers)")
+
+
 def check_net_limits(program: Path) -> None:
     """Connecting takes no longer than asked, and a burst of connections fits in the listen queue."""
     def dial(port: int) -> tuple[str, float]:
@@ -2129,6 +2235,9 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. IPv6
+        check_ipv6(build(compiler, IPV6_PLEB, "ipv6", tmp))
 
         elapsed = time.monotonic() - t0
         print(

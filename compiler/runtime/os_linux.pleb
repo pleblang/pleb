@@ -1582,10 +1582,16 @@ func parse_ipv4(text: int, dst: int) bool {
         raw::store_byte(dst, 3, 1)
         return true
     }
+    return parse_ipv4_from(text, 0, dst)
+}
+
+# Reads a dotted IPv4 address that goes from start to the end of text.
+func parse_ipv4_from(text: int, start: int, dst: int) bool {
+    len    := str_len(text.clone())
     part   := 0
     val    := 0
     digits := 0
-    for i := 0; i < len; i = i + 1 {
+    for i := start; i < len; i = i + 1 {
         b := str_byte(text.clone(), i)
         if b == 46 {
             if digits == 0 || part >= 3 { return false }
@@ -1628,6 +1634,142 @@ func fill_sockaddr_in(sa: int, ip: int, port: int) bool {
     return parse_ipv4(ip, sa + 4)
 }
 
+# Reads an IPv6 address (RFC 4291 section 2.2) into 16 bytes at dst. It has neither brackets nor a zone.
+func parse_ipv6(ip: int, dst: int) bool {
+    raw::store(dst.clone(), 0, 0)
+    raw::store(dst.clone(), 8, 0)
+    n := str_len(ip.clone())
+    # How many bytes are written, and how many were before "::", or -1.
+    out    := 0
+    gap    := -1
+    val    := 0
+    digits := 0
+    start  := 0
+    i      := 0
+    if n >= 2 && str_byte(ip.clone(), 0) == 58 {
+        if str_byte(ip.clone(), 1) != 58 { return false }
+        gap = 0
+        i = 2
+        start = 2
+    }
+    for i < n {
+        b := str_byte(ip.clone(), i.clone())
+        d := if b >= 48 && b <= 57 { b - 48 } else { if b >= 97 && b <= 102 { b - 87 } else { if b >= 65 && b <= 70 { b - 55 } else { -1 } } }
+        if d >= 0 {
+            digits = digits + 1
+            if digits > 4 { return false }
+            val = val * 16 + d
+            i = i + 1
+        } else if b == 58 {
+            if digits == 0 || out > 12 { return false }
+            raw::store_byte(dst.clone(), out.clone(), val.clone() / 256)
+            raw::store_byte(dst.clone(), out.clone() + 1, val % 256)
+            out = out + 2
+            val = 0
+            digits = 0
+            i = i + 1
+            start = i.clone()
+            if i == n { return false }
+            if str_byte(ip.clone(), i.clone()) == 58 {
+                if gap >= 0 { return false }
+                gap = out.clone()
+                i = i + 1
+                start = i.clone()
+            }
+        } else if b == 46 {
+            # An IPv4 address stands for the last four bytes.
+            if digits == 0 || out > 12 { return false }
+            if !parse_ipv4_from(ip, start, dst.clone() + out.clone()) { return false }
+            out = out + 4
+            digits = 0
+            i = n.clone()
+            start = n.clone()
+        } else { return false }
+    }
+    if digits > 0 {
+        if out > 14 { return false }
+        raw::store_byte(dst.clone(), out.clone(), val.clone() / 256)
+        raw::store_byte(dst.clone(), out.clone() + 1, val % 256)
+        out = out + 2
+    }
+    if gap < 0 { return out == 16 }
+    if out > 14 { return false }
+    # What came after the gap goes to the end.
+    for k := 1; k <= out - gap; k = k + 1 {
+        raw::store_byte(dst.clone(), 16 - k, raw::load_byte(dst.clone(), out - k))
+        raw::store_byte(dst.clone(), out - k, 0)
+    }
+    return true
+}
+
+# Writes an IPv6 address the way that RFC 5952 wants it, and the address of an IPv4 peer on an IPv6 socket as IPv4.
+func format_ipv6(addr: int) int {
+    if raw::load(addr.clone(), 0) == 0 && raw::load_byte(addr.clone(), 8) == 0 &&
+            raw::load_byte(addr.clone(), 9) == 0 && raw::load_byte(addr.clone(), 10) == 255 &&
+            raw::load_byte(addr.clone(), 11) == 255 {
+        return format_ipv4(addr + 12)
+    }
+    # The longest run of at least two zero groups, the first one if there are several.
+    best      := -1
+    best_size := 1
+    run       := 0
+    for g := 0; g < 8; g = g + 1 {
+        if raw::load_byte(addr.clone(), 2 * g.clone()) == 0 && raw::load_byte(addr.clone(), 2 *
+                g.clone() + 1) == 0 {
+            run = run + 1
+            if run > best_size {
+                best_size = run.clone()
+                best = g + 1 - run
+            }
+        } else { run = 0 }
+    }
+    block := builder()
+    g     := 0
+    for g < 8 {
+        if g == best {
+            add_byte(block.clone(), 58)
+            add_byte(block.clone(), 58)
+            g = g + best_size
+            continue
+        }
+        if g > 0 && !(best >= 0 && g == best + best_size) { add_byte(block.clone(), 58) }
+        v := raw::load_byte(addr.clone(), 2 * g.clone()) * 256 + raw::load_byte(addr.clone(), 2 *
+                g.clone() + 1)
+        begun := false
+        for shift := 12; shift >= 0; shift = shift - 4 {
+            d := raw::bit_and(raw::bit_shr(v.clone(), shift.clone()), 15)
+            if d != 0 || begun || shift == 0 {
+                add_byte(block.clone(), if d < 10 { d + 48 } else { d + 87 })
+                begun = true
+            }
+        }
+        g = g + 1
+    }
+    return finish(block)
+}
+
+# Fills in a socket address, for which sa has room for 28 bytes. Returns its length, or 0 if ip is no address. The
+# family is its first byte: AF_INET (2) or AF_INET6 (10).
+func fill_sockaddr(sa: int, ip: int, port: int) int {
+    six := false
+    n   := str_len(ip.clone())
+    for i := 0; i < n; i = i + 1 {
+        if str_byte(ip.clone(), i) == 58 { six = true }
+    }
+    if !six { return if fill_sockaddr_in(sa, ip, port) { 16 } else { 0 } }
+    raw::store(sa.clone(), 0, 0)
+    raw::store(sa.clone(), 24, 0)
+    raw::store_byte(sa.clone(), 0, 10)
+    raw::store_byte(sa.clone(), 2, raw::bit_and(raw::bit_shr(port.clone(), 8), 255))
+    raw::store_byte(sa.clone(), 3, raw::bit_and(port, 255))
+    return if parse_ipv6(ip, sa + 8) { 28 } else { 0 }
+}
+
+# Writes the address in the socket address that accept filled in.
+func format_peer(sa: int) int {
+    return if raw::load_byte(sa.clone(), 0) == 10 { format_ipv6(sa + 8) } else { format_ipv4(sa + 4) }
+}
+
 func set_sockopt_int(fd: int, level: int, optname: int, val: int) {
     buf := raw::alloc(8)
     raw::store(buf.clone(), 0, val)
@@ -1646,38 +1788,41 @@ func tcp_listen(
     if port_tag == tag_big || port < 0 || port > 65535 {
         return tag_int, -1, tag_int, 0, tag_err, message("port must be between 0 and 65535")
     }
-    sa := raw::alloc(16)
-    if !fill_sockaddr_in(sa.clone(), ip, port) {
-        raw::free(sa, 16)
-        return tag_int, -1, tag_int, 0, tag_err, message("invalid IPv4 address")
+    sa   := raw::alloc(32)
+    size := fill_sockaddr(sa.clone(), ip, port)
+    if size == 0 {
+        raw::free(sa, 32)
+        return tag_int, -1, tag_int, 0, tag_err, message("invalid IP address")
     }
-    # AF_INET (2), SOCK_STREAM (1) | SOCK_CLOEXEC (524288), protocol 0
-    fd := call(sys_socket(), 2, 524289, 0, 0)
+    # SOCK_STREAM (1) | SOCK_CLOEXEC (524288), protocol 0
+    fd := call(sys_socket(), raw::load_byte(sa.clone(), 0), 524289, 0, 0)
     if fd < 0 {
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_int, 0, tag_err, os_error(fd)
     }
     # SOL_SOCKET (1), SO_REUSEADDR (2)
     set_sockopt_int(fd.clone(), 1, 2, 1)
-    bres := call(sys_bind(), fd.clone(), sa.clone(), 16, 0)
+    # IPPROTO_IPV6 (41), IPV6_V6ONLY (26): "::" takes IPv4 connections too, whatever the system's default is.
+    if size == 28 { set_sockopt_int(fd.clone(), 41, 26, 0) }
+    bres := call(sys_bind(), fd.clone(), sa.clone(), size.clone(), 0)
     if bres < 0 {
         call(sys_close(), fd, 0, 0, 0)
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_int, 0, tag_err, os_error(bres)
     }
     qlen := if back_tag == tag_big || backlog <= 0 { 128 } else { backlog }
     lres := call(sys_listen(), fd.clone(), qlen, 0, 0)
     if lres < 0 {
         call(sys_close(), fd, 0, 0, 0)
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_int, 0, tag_err, os_error(lres)
     }
     len_buf := raw::alloc(8)
-    raw::store(len_buf.clone(), 0, 16)
+    raw::store(len_buf.clone(), 0, size)
     gres       := call(sys_getsockname(), fd.clone(), sa.clone(), len_buf.clone(), 0)
     bound_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
     raw::free(len_buf, 8)
-    raw::free(sa, 16)
+    raw::free(sa, 32)
     if gres < 0 {
         call(sys_close(), fd, 0, 0, 0)
         return tag_int, -1, tag_int, 0, tag_err, os_error(gres)
@@ -1690,14 +1835,14 @@ func tcp_accept(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int) {
         return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_err,
                 message("invalid listener descriptor")
     }
-    sa      := raw::alloc(16)
+    sa      := raw::alloc(32)
     len_buf := raw::alloc(8)
     cfd     := -1
     in_task := task_current() != 0
     for {
         raw::store(sa.clone(), 0, 0)
         raw::store(sa.clone(), 8, 0)
-        raw::store(len_buf.clone(), 0, 16)
+        raw::store(len_buf.clone(), 0, 28)
         if in_task {
             rev, ok := task_wait_fd(fd.clone(), 1, -1)
             if !ok { in_task = false }
@@ -1708,14 +1853,14 @@ func tcp_accept(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int) {
     }
     raw::free(len_buf, 8)
     if cfd < 0 {
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_err, os_error(cfd)
     }
     # IPPROTO_TCP (6), TCP_NODELAY (1)
     set_sockopt_int(cfd.clone(), 6, 1, 1)
-    peer_ip   := format_ipv4(sa.clone() + 4)
+    peer_ip   := format_peer(sa.clone())
     peer_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
-    raw::free(sa, 16)
+    raw::free(sa, 32)
     return tag_int, cfd, tag_str, peer_ip, tag_int, peer_port, tag_err, 0
 }
 
@@ -1737,20 +1882,21 @@ func tcp_connect_within(
         return tag_int, -1, tag_err, message("port must be between 1 and 65535")
     }
     if ms_tag == tag_big { return tag_int, -1, tag_err, message("invalid connect timeout") }
-    sa := raw::alloc(16)
-    if !fill_sockaddr_in(sa.clone(), ip, port) {
-        raw::free(sa, 16)
-        return tag_int, -1, tag_err, message("invalid IPv4 address")
+    sa   := raw::alloc(32)
+    size := fill_sockaddr(sa.clone(), ip, port)
+    if size == 0 {
+        raw::free(sa, 32)
+        return tag_int, -1, tag_err, message("invalid IP address")
     }
     # SOCK_STREAM (1) | SOCK_CLOEXEC (524288), and SOCK_NONBLOCK (2048) with a time limit or inside a task
     use_nb := ms >= 0 || task_current() != 0
-    fd     := call(sys_socket(), 2, if use_nb { 526337 } else { 524289 }, 0, 0)
+    fd := call(sys_socket(), raw::load_byte(sa.clone(), 0), if use_nb { 526337 } else { 524289 }, 0, 0)
     if fd < 0 {
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_err, os_error(fd)
     }
-    cres := call(sys_connect(), fd.clone(), sa.clone(), 16, 0)
-    raw::free(sa, 16)
+    cres := call(sys_connect(), fd.clone(), sa.clone(), size, 0)
+    raw::free(sa, 32)
     # EINPROGRESS (115): it is done when the socket can be written to (4).
     if use_nb && cres == -115 {
         n_tag, events, e_tag, e := sock_poll(tag_int, fd.clone(), tag_int, 4, ms_tag, ms.clone())
@@ -2222,27 +2368,27 @@ func tcp_accept_nb(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int
         return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 0, tag_err,
                 message("invalid listener descriptor")
     }
-    sa      := raw::alloc(16)
+    sa      := raw::alloc(32)
     len_buf := raw::alloc(8)
     raw::store(sa.clone(), 0, 0)
     raw::store(sa.clone(), 8, 0)
-    raw::store(len_buf.clone(), 0, 16)
+    raw::store(len_buf.clone(), 0, 28)
     # SOCK_CLOEXEC (524288) | SOCK_NONBLOCK (2048) = 526336
     cfd := call(sys_accept4(), fd, sa.clone(), len_buf.clone(), 526336)
     raw::free(len_buf, 8)
     if cfd == -11 {
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 1, tag_err, 0
     }
     if cfd < 0 {
-        raw::free(sa, 16)
+        raw::free(sa, 32)
         return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 0, tag_err, os_error(cfd)
     }
     # IPPROTO_TCP (6), TCP_NODELAY (1)
     set_sockopt_int(cfd.clone(), 6, 1, 1)
-    peer_ip   := format_ipv4(sa.clone() + 4)
+    peer_ip   := format_peer(sa.clone())
     peer_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
-    raw::free(sa, 16)
+    raw::free(sa, 32)
     return tag_int, cfd, tag_str, peer_ip, tag_int, peer_port, tag_bool, 0, tag_err, 0
 }
 
