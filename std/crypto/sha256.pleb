@@ -4,6 +4,9 @@ import std/encoding/binary
 import std/encoding/hex
 import std/math/bits
 
+# Eight 32-bit words: the state between two blocks, or half of a block.
+type State = (int, int, int, int, int, int, int, int)
+
 # Digest size in bytes (32) and internal block size in bytes (64).
 func digest_size() int { return 32 }
 func block_size() int { return 64 }
@@ -17,113 +20,248 @@ func padded_len(n: int) int {
     return base + (64 - rem)
 }
 
-func sha256_k() list<int> {
-    return [
-            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
-            0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
-            0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
-            0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
-            0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-            0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
-            0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
-            0xc67178f2,
-    ]
+# Does eight rounds, with the words of the schedule and the constants for them.
+func eight(
+    s:  State,
+    w:  State,
+    k0: int,
+    k1: int,
+    k2: int,
+    k3: int,
+    k4: int,
+    k5: int,
+    k6: int,
+    k7: int
+) State {
+    a, b, c, d, e, f, g, h := s
+    w0, w1, w2, w3, w4, w5, w6, w7 := w
+    h = h + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(e.clone(), 6), bits::shr(e.clone(),
+            11)), bits::shr(e.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(e.clone(), 26), bits::shl(e.clone(),
+            21)), bits::shl(e.clone(), 7)), 4294967295)) + bits::bit_xor(g.clone(),
+            bits::bit_and(e.clone(), bits::bit_xor(f.clone(), g.clone()))) + k0 + w0
+    d = bits::bit_and(d + h.clone(), 4294967295)
+    h = bits::bit_and(h + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(a.clone(), 2),
+            bits::shr(a.clone(), 13)), bits::shr(a.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(a.clone(), 30), bits::shl(a.clone(),
+            19)), bits::shl(a.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(a.clone(),
+            b.clone()), bits::bit_and(c.clone(), bits::bit_or(a.clone(), b.clone()))), 4294967295)
+    g = g + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(d.clone(), 6), bits::shr(d.clone(),
+            11)), bits::shr(d.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(d.clone(), 26), bits::shl(d.clone(),
+            21)), bits::shl(d.clone(), 7)), 4294967295)) + bits::bit_xor(f.clone(),
+            bits::bit_and(d.clone(), bits::bit_xor(e.clone(), f.clone()))) + k1 + w1
+    c = bits::bit_and(c + g.clone(), 4294967295)
+    g = bits::bit_and(g + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(h.clone(), 2),
+            bits::shr(h.clone(), 13)), bits::shr(h.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(h.clone(), 30), bits::shl(h.clone(),
+            19)), bits::shl(h.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(h.clone(),
+            a.clone()), bits::bit_and(b.clone(), bits::bit_or(h.clone(), a.clone()))), 4294967295)
+    f = f + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(c.clone(), 6), bits::shr(c.clone(),
+            11)), bits::shr(c.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(c.clone(), 26), bits::shl(c.clone(),
+            21)), bits::shl(c.clone(), 7)), 4294967295)) + bits::bit_xor(e.clone(),
+            bits::bit_and(c.clone(), bits::bit_xor(d.clone(), e.clone()))) + k2 + w2
+    b = bits::bit_and(b + f.clone(), 4294967295)
+    f = bits::bit_and(f + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(g.clone(), 2),
+            bits::shr(g.clone(), 13)), bits::shr(g.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(g.clone(), 30), bits::shl(g.clone(),
+            19)), bits::shl(g.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(g.clone(),
+            h.clone()), bits::bit_and(a.clone(), bits::bit_or(g.clone(), h.clone()))), 4294967295)
+    e = e + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(b.clone(), 6), bits::shr(b.clone(),
+            11)), bits::shr(b.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(b.clone(), 26), bits::shl(b.clone(),
+            21)), bits::shl(b.clone(), 7)), 4294967295)) + bits::bit_xor(d.clone(),
+            bits::bit_and(b.clone(), bits::bit_xor(c.clone(), d.clone()))) + k3 + w3
+    a = bits::bit_and(a + e.clone(), 4294967295)
+    e = bits::bit_and(e + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(f.clone(), 2),
+            bits::shr(f.clone(), 13)), bits::shr(f.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(f.clone(), 30), bits::shl(f.clone(),
+            19)), bits::shl(f.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(f.clone(),
+            g.clone()), bits::bit_and(h.clone(), bits::bit_or(f.clone(), g.clone()))), 4294967295)
+    d = d + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(a.clone(), 6), bits::shr(a.clone(),
+            11)), bits::shr(a.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(a.clone(), 26), bits::shl(a.clone(),
+            21)), bits::shl(a.clone(), 7)), 4294967295)) + bits::bit_xor(c.clone(),
+            bits::bit_and(a.clone(), bits::bit_xor(b.clone(), c.clone()))) + k4 + w4
+    h = bits::bit_and(h + d.clone(), 4294967295)
+    d = bits::bit_and(d + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(e.clone(), 2),
+            bits::shr(e.clone(), 13)), bits::shr(e.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(e.clone(), 30), bits::shl(e.clone(),
+            19)), bits::shl(e.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(e.clone(),
+            f.clone()), bits::bit_and(g.clone(), bits::bit_or(e.clone(), f.clone()))), 4294967295)
+    c = c + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(h.clone(), 6), bits::shr(h.clone(),
+            11)), bits::shr(h.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(h.clone(), 26), bits::shl(h.clone(),
+            21)), bits::shl(h.clone(), 7)), 4294967295)) + bits::bit_xor(b.clone(),
+            bits::bit_and(h.clone(), bits::bit_xor(a.clone(), b.clone()))) + k5 + w5
+    g = bits::bit_and(g + c.clone(), 4294967295)
+    c = bits::bit_and(c + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(d.clone(), 2),
+            bits::shr(d.clone(), 13)), bits::shr(d.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(d.clone(), 30), bits::shl(d.clone(),
+            19)), bits::shl(d.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(d.clone(),
+            e.clone()), bits::bit_and(f.clone(), bits::bit_or(d.clone(), e.clone()))), 4294967295)
+    b = b + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(g.clone(), 6), bits::shr(g.clone(),
+            11)), bits::shr(g.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(g.clone(), 26), bits::shl(g.clone(),
+            21)), bits::shl(g.clone(), 7)), 4294967295)) + bits::bit_xor(a.clone(),
+            bits::bit_and(g.clone(), bits::bit_xor(h.clone(), a.clone()))) + k6 + w6
+    f = bits::bit_and(f + b.clone(), 4294967295)
+    b = bits::bit_and(b + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(c.clone(), 2),
+            bits::shr(c.clone(), 13)), bits::shr(c.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(c.clone(), 30), bits::shl(c.clone(),
+            19)), bits::shl(c.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(c.clone(),
+            d.clone()), bits::bit_and(e.clone(), bits::bit_or(c.clone(), d.clone()))), 4294967295)
+    a = a + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(f.clone(), 6), bits::shr(f.clone(),
+            11)), bits::shr(f.clone(), 25)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(f.clone(), 26), bits::shl(f.clone(),
+            21)), bits::shl(f.clone(), 7)), 4294967295)) + bits::bit_xor(h.clone(),
+            bits::bit_and(f.clone(), bits::bit_xor(g.clone(), h.clone()))) + k7 + w7
+    e = bits::bit_and(e + a.clone(), 4294967295)
+    a = bits::bit_and(a + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(b.clone(), 2),
+            bits::shr(b.clone(), 13)), bits::shr(b.clone(), 22)),
+            bits::bit_and(bits::bit_xor(bits::bit_xor(bits::shl(b.clone(), 30), bits::shl(b.clone(),
+            19)), bits::shl(b.clone(), 10)), 4294967295)) + bits::bit_or(bits::bit_and(b.clone(),
+            c.clone()), bits::bit_and(d.clone(), bits::bit_or(b.clone(), c.clone()))), 4294967295)
+    return (a, b, c, d, e, f, g, h)
+}
+
+# Returns the next eight words of the schedule, from the sixteen before.
+func schedule(old: State, new: State) State {
+    w0, w1, w2, w3, w4, w5, w6, w7 := old
+    w8, w9, w10, w11, w12, w13, w14, w15 := new
+    w0 = bits::bit_and(w0 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w1.clone(), 7),
+            bits::shr(w1.clone(), 18)), bits::shr(w1.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w1.clone(), 25), bits::shl(w1.clone(), 14)),
+            4294967295)) + w9.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w14.clone(), 17),
+            bits::shr(w14.clone(), 19)), bits::shr(w14.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w14.clone(), 15), bits::shl(w14.clone(), 13)),
+            4294967295)), 4294967295)
+    w1 = bits::bit_and(w1 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w2.clone(), 7),
+            bits::shr(w2.clone(), 18)), bits::shr(w2.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w2.clone(), 25), bits::shl(w2.clone(), 14)),
+            4294967295)) + w10.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w15.clone(), 17),
+            bits::shr(w15.clone(), 19)), bits::shr(w15.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w15.clone(), 15), bits::shl(w15.clone(), 13)),
+            4294967295)), 4294967295)
+    w2 = bits::bit_and(w2 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w3.clone(), 7),
+            bits::shr(w3.clone(), 18)), bits::shr(w3.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w3.clone(), 25), bits::shl(w3.clone(), 14)),
+            4294967295)) + w11.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w0.clone(), 17),
+            bits::shr(w0.clone(), 19)), bits::shr(w0.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w0.clone(), 15), bits::shl(w0.clone(), 13)),
+            4294967295)), 4294967295)
+    w3 = bits::bit_and(w3 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w4.clone(), 7),
+            bits::shr(w4.clone(), 18)), bits::shr(w4.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w4.clone(), 25), bits::shl(w4.clone(), 14)),
+            4294967295)) + w12.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w1.clone(), 17),
+            bits::shr(w1.clone(), 19)), bits::shr(w1.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w1.clone(), 15), bits::shl(w1.clone(), 13)),
+            4294967295)), 4294967295)
+    w4 = bits::bit_and(w4 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w5.clone(), 7),
+            bits::shr(w5.clone(), 18)), bits::shr(w5.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w5.clone(), 25), bits::shl(w5.clone(), 14)),
+            4294967295)) + w13.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w2.clone(), 17),
+            bits::shr(w2.clone(), 19)), bits::shr(w2.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w2.clone(), 15), bits::shl(w2.clone(), 13)),
+            4294967295)), 4294967295)
+    w5 = bits::bit_and(w5 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w6.clone(), 7),
+            bits::shr(w6.clone(), 18)), bits::shr(w6.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w6.clone(), 25), bits::shl(w6.clone(), 14)),
+            4294967295)) + w14.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w3.clone(), 17),
+            bits::shr(w3.clone(), 19)), bits::shr(w3.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w3.clone(), 15), bits::shl(w3.clone(), 13)),
+            4294967295)), 4294967295)
+    w6 = bits::bit_and(w6 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w7.clone(), 7),
+            bits::shr(w7.clone(), 18)), bits::shr(w7.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w7.clone(), 25), bits::shl(w7.clone(), 14)),
+            4294967295)) + w15.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w4.clone(), 17),
+            bits::shr(w4.clone(), 19)), bits::shr(w4.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w4.clone(), 15), bits::shl(w4.clone(), 13)),
+            4294967295)), 4294967295)
+    w7 = bits::bit_and(w7 + bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w8.clone(), 7),
+            bits::shr(w8.clone(), 18)), bits::shr(w8.clone(), 3)),
+            bits::bit_and(bits::bit_xor(bits::shl(w8.clone(), 25), bits::shl(w8.clone(), 14)),
+            4294967295)) + w0.clone() +
+            bits::bit_xor(bits::bit_xor(bits::bit_xor(bits::shr(w5.clone(), 17),
+            bits::shr(w5.clone(), 19)), bits::shr(w5.clone(), 10)),
+            bits::bit_and(bits::bit_xor(bits::shl(w5.clone(), 15), bits::shl(w5.clone(), 13)),
+            4294967295)), 4294967295)
+    return (w0, w1, w2, w3, w4, w5, w6, w7)
+}
+
+# Mixes a block of 16 words into the state. It is cut into steps, as in one function its frame would be larger than the
+# 64 KiB stack of a task.
+func mix_words(s: State, a: State, b: State) State {
+    # a and b are the words. They go on as the schedule of the block, eight at a time.
+    now := eight(eight(s.clone(), a.clone(), 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
+            0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5), b.clone(), 0xd807aa98, 0x12835b01,
+            0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174)
+    a = schedule(a, b.clone())
+    now = eight(now, a.clone(), 0xe49b69c1, 0xefbe4786, 0xfc19dc6, 0x240ca1cc, 0x2de92c6f,
+            0x4a7484aa, 0x5cb0a9dc, 0x76f988da)
+    b = schedule(b, a.clone())
+    now = eight(now, b.clone(), 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3,
+            0xd5a79147, 0x6ca6351, 0x14292967)
+    a = schedule(a, b.clone())
+    now = eight(now, a.clone(), 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354,
+            0x766a0abb, 0x81c2c92e, 0x92722c85)
+    b = schedule(b, a.clone())
+    now = eight(now, b.clone(), 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+            0xd6990624, 0xf40e3585, 0x106aa070)
+    a = schedule(a, b.clone())
+    now = eight(now, a.clone(), 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3,
+            0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3)
+    b = schedule(b, a.clone())
+    now = eight(now, b.clone(), 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa,
+            0xa4506ceb, 0xbef9a3f7, 0xc67178f2)
+    h0, h1, h2, h3, h4, h5, h6, h7 := s
+    r0, r1, r2, r3, r4, r5, r6, r7 := now
+    return (bits::bit_and(h0 + r0, 4294967295), bits::bit_and(h1 + r1, 4294967295),
+            bits::bit_and(h2 + r2, 4294967295), bits::bit_and(h3 + r3, 4294967295),
+            bits::bit_and(h4 + r4, 4294967295), bits::bit_and(h5 + r5, 4294967295),
+            bits::bit_and(h6 + r6, 4294967295), bits::bit_and(h7 + r7, 4294967295))
+}
+
+func word_at(data: &list<byte>, at: int) int {
+    return bits::byte_to_int(data[at.clone()].clone()) * 16777216 +
+            bits::byte_to_int(data[at.clone() + 1].clone()) * 65536 +
+            bits::byte_to_int(data[at.clone() + 2].clone()) * 256 +
+            bits::byte_to_int(data[at + 3].clone())
+}
+
+func words_at(data: &list<byte>, at: int) State {
+    return (word_at(data, at.clone() + 0), word_at(data, at.clone() + 4), word_at(data, at.clone() +
+            8), word_at(data, at.clone() + 12), word_at(data, at.clone() + 16), word_at(data,
+            at.clone() + 20), word_at(data, at.clone() + 24), word_at(data, at.clone() + 28))
 }
 
 # Computes the 32-byte SHA-256 digest of data.
 func sum(data: &list<byte>) list<byte> {
-    k       := sha256_k()
-    msg     := data.clone()
-    bit_len := msg.len() * 8
-    msg.push(0x80)
-    for msg.len() % 64 != 56 { msg.push(0x00) }
-    for b in binary::put_u64_be(bit_len) { msg.push(b) }
-    h0 := 0x6a09e667
-    h1 := 0xbb67ae85
-    h2 := 0x3c6ef372
-    h3 := 0xa54ff53a
-    h4 := 0x510e527f
-    h5 := 0x9b05688c
-    h6 := 0x1f83d9ab
-    h7 := 0x5be0cd19
-    w: list<int>
-    for i := 0; i < 64; i = i + 1 { w.push(0) }
-    for off := 0; off < msg.len(); off = off + 64 {
-        for i := 0; i < 16; i = i + 1 {
-            p  := off.clone() + i.clone() * 4
-            b0 := bits::byte_to_int(msg[p.clone()].clone())
-            b1 := bits::byte_to_int(msg[p.clone() + 1].clone())
-            b2 := bits::byte_to_int(msg[p.clone() + 2].clone())
-            b3 := bits::byte_to_int(msg[p + 3].clone())
-            w[i.clone()] = b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
-        }
-        for i := 16; i < 64; i = i + 1 {
-            w15 := w[i.clone() - 15].clone()
-            r7  := bits::bit_or(bits::shr(w15.clone(), 7), bits::bit_and(bits::shl(w15.clone(), 25),
-                    4294967295))
-            r18 := bits::bit_or(bits::shr(w15.clone(), 18), bits::bit_and(bits::shl(w15.clone(),
-                    14), 4294967295))
-            s0  := bits::bit_xor(bits::bit_xor(r7, r18), bits::shr(w15, 3))
-            w2  := w[i.clone() - 2].clone()
-            r17 := bits::bit_or(bits::shr(w2.clone(), 17), bits::bit_and(bits::shl(w2.clone(), 15),
-                    4294967295))
-            r19 := bits::bit_or(bits::shr(w2.clone(), 19), bits::bit_and(bits::shl(w2.clone(), 13),
-                    4294967295))
-            s1 := bits::bit_xor(bits::bit_xor(r17, r19), bits::shr(w2, 10))
-            w[i.clone()] = bits::bit_and(w[i.clone() - 16].clone() + s0 +
-                    w[i.clone() - 7].clone() + s1, 4294967295)
-        }
-        a := h0.clone()
-        b := h1.clone()
-        c := h2.clone()
-        d := h3.clone()
-        e := h4.clone()
-        f := h5.clone()
-        g := h6.clone()
-        h := h7.clone()
-        for i := 0; i < 64; i = i + 1 {
-            e6 := bits::bit_or(bits::shr(e.clone(), 6), bits::bit_and(bits::shl(e.clone(), 26),
-                    4294967295))
-            e11 := bits::bit_or(bits::shr(e.clone(), 11), bits::bit_and(bits::shl(e.clone(), 21),
-                    4294967295))
-            e25 := bits::bit_or(bits::shr(e.clone(), 25), bits::bit_and(bits::shl(e.clone(), 7),
-                    4294967295))
-            S1 := bits::bit_xor(bits::bit_xor(e6, e11), e25)
-            ch := bits::bit_xor(bits::bit_and(e.clone(), f.clone()),
-                    bits::bit_and(bits::bit_xor(e.clone(), 4294967295), g.clone()))
-            temp1 := bits::bit_and(h + S1 + ch + k[i.clone()].clone() + w[i.clone()].clone(),
-                    4294967295)
-            a2 := bits::bit_or(bits::shr(a.clone(), 2), bits::bit_and(bits::shl(a.clone(), 30),
-                    4294967295))
-            a13 := bits::bit_or(bits::shr(a.clone(), 13), bits::bit_and(bits::shl(a.clone(), 19),
-                    4294967295))
-            a22 := bits::bit_or(bits::shr(a.clone(), 22), bits::bit_and(bits::shl(a.clone(), 10),
-                    4294967295))
-            S0  := bits::bit_xor(bits::bit_xor(a2, a13), a22)
-            maj := bits::bit_xor(bits::bit_xor(bits::bit_and(a.clone(), b.clone()),
-                    bits::bit_and(a.clone(), c.clone())), bits::bit_and(b.clone(), c.clone()))
-            temp2 := bits::bit_and(S0 + maj, 4294967295)
-            h = g
-            g = f
-            f = e
-            e = bits::bit_and(d + temp1.clone(), 4294967295)
-            d = c
-            c = b
-            b = a
-            a = bits::bit_and(temp1 + temp2, 4294967295)
-        }
-        h0 = bits::bit_and(h0 + a, 4294967295)
-        h1 = bits::bit_and(h1 + b, 4294967295)
-        h2 = bits::bit_and(h2 + c, 4294967295)
-        h3 = bits::bit_and(h3 + d, 4294967295)
-        h4 = bits::bit_and(h4 + e, 4294967295)
-        h5 = bits::bit_and(h5 + f, 4294967295)
-        h6 = bits::bit_and(h6 + g, 4294967295)
-        h7 = bits::bit_and(h7 + h, 4294967295)
+    state := (0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+            0x5be0cd19)
+    # Whole blocks are read where they are. What is left is copied and padded.
+    whole := data.len() - data.len() % 64
+    for off := 0; off < whole; off = off + 64 {
+        state = mix_words(state, words_at(data, off.clone()), words_at(data, off.clone() + 32))
+    }
+    last: list<byte>
+    for i := whole; i < data.len(); i = i + 1 { last.push(data[i.clone()].clone()) }
+    last.push(0x80)
+    for last.len() % 64 != 56 { last.push(0x00) }
+    for b in binary::put_u64_be(data.len() * 8) { last.push(b) }
+    for off := 0; off < last.len(); off = off + 64 {
+        state = mix_words(state, words_at(&last, off.clone()), words_at(&last, off.clone() + 32))
     }
     out: list<byte>
+    h0, h1, h2, h3, h4, h5, h6, h7 := state
     for word in [h0, h1, h2, h3, h4, h5, h6, h7] {
         for b in binary::put_u32_be(word) { out.push(b) }
     }

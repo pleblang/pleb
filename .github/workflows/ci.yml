@@ -129,6 +129,16 @@ jobs:
           path: .proof-tools/bend
           persist-credentials: false
 
+      - uses: actions/checkout@v4
+        with:
+          repository: awslabs/s2n-bignum
+          ref: e4063e2e02299f490a8acff83d18baa16cc6b762
+          path: .proof-tools/s2n-bignum
+          persist-credentials: false
+
+      - name: Check that the embedded s2n-bignum code is what its proofs are about
+        run: python3 hardening/check-s2n-bignum.py .proof-tools/s2n-bignum
+
       - name: Install pinned Lean 4.34.0 and Bun 1.3.3
         working-directory: ${{ runner.temp }}
         shell: bash

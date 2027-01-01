@@ -26,12 +26,14 @@ import argparse
 import concurrent.futures
 import gzip
 import math
+import platform
 from pathlib import Path
 import shutil
 import socket
 import ssl
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -319,7 +321,38 @@ import std/math/bits
 import std/os
 import std/path
 import std/str
+import std/task
 import std/testing
+
+func ed25519_in_task() err {
+    seed, e1 := hex::decode("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")
+    if e1 != noerr { return e1 }
+    want_pub := "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
+    msg, e2 := hex::decode("af82")
+    if e2 != noerr { return e2 }
+    want_sig := "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"
+    pub, e3 := ed25519::public_key(&seed)
+    if e3 != noerr { return e3 }
+    if hex::encode(&pub) != want_pub { return error("public key") }
+    sig, e4 := ed25519::sign(&seed, &msg)
+    if e4 != noerr { return e4 }
+    if hex::encode(&sig) != want_sig { return error("signature") }
+    ok, e5 := ed25519::verify(&pub, &msg, &sig)
+    if e5 != noerr { return e5 }
+    # The same signature with the group order added to S.
+    twin, e6 := hex::decode("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac05d391b0a77904e98404ef037747a56e4a7c15e9716ed28dc027beceea1ec41a")
+    if e6 != noerr { return e6 }
+    twin_ok, e7 := ed25519::verify(&pub, &msg, &twin)
+    if e7 != noerr { return e7 }
+    # y = 2 is not on the curve.
+    off := pub.clone()
+    for i := 0; i < 32; i = i + 1 { off[i.clone()] = 0x00 }
+    off[0] = 0x02
+    off_ok, e8 := ed25519::verify(&off, &msg, &sig)
+    if e8 != noerr { return e8 }
+    if !ok || twin_ok || off_ok { return error("verify") }
+    return noerr
+}
 
 func main() err {
     t := testing::new("tier2-crypto-enc")
@@ -548,6 +581,8 @@ func main() err {
     ed_bad, e_edvb := ed25519::verify(&ed_pub, &other_msg, &ed_sig)
     testing::assert_true(&mut t, "ed25519 verify bad", e_edvb == noerr)
     testing::assert_eq_bool(&mut t, "ed25519 rejects bad msg", ed_bad, false)
+    ed_h := task::spawn(ed25519_in_task)
+    testing::assert_true(&mut t, "ed25519 within the stack of a task", ed_h.join() == noerr)
 
     # RFC 4648 base64 & binary & csv & toml & encoding/json
     foobar_b := "foobar".bytes()
@@ -1302,6 +1337,315 @@ def check_net_limits(program: Path) -> None:
             p.kill()
             for s in waiting:
                 s.close()
+
+
+P256_PLEB = r'''
+import std/crypto/p256
+import std/encoding/hex
+import std/io
+import std/task
+
+func hexed(text: str) list<byte> {
+    data, e := hex::decode(text)
+    if e != noerr { return [] }
+    return data
+}
+
+func all() err {
+    # RFC 5903 section 8.1
+    ours   := hexed("c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433")
+    theirs := hexed("c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53")
+    mine   := hexed("04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3")
+    peer   := hexed("04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab")
+    want   := "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de"
+    table  := p256::base_table()
+    public, e1 := p256::public_key(&table, &ours)
+    if e1 != noerr { return e1 }
+    if public != mine { return error("public key") }
+    a, e2 := p256::shared(&ours, &peer)
+    if e2 != noerr { return e2 }
+    b, e3 := p256::shared(&theirs, &mine)
+    if e3 != noerr { return e3 }
+    if hex::encode(&a) != want || hex::encode(&b) != want { return error("shared secret") }
+    # Off the curve, too large, compressed, too short, and the point at infinity.
+    off := peer.clone()
+    off[64] = 0x00
+    large := hexed("04ffffffff00000001000000000000000000000000ffffffffffffffffffffffff56fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab")
+    packed := hexed("03d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf63")
+    short := peer.slice(0, 64)
+    point := hexed("00")
+    for bad in [off, large, packed, short, point] {
+        c, e4 := p256::shared(&ours, &bad)
+        if e4 == noerr { return error("a bad key is taken") }
+    }
+    zero := hexed("0000000000000000000000000000000000000000000000000000000000000000")
+    d, e5 := p256::shared(&zero, &peer)
+    if e5 == noerr { return error("a private key of zero is taken") }
+    return noerr
+}
+
+# In a task, whose stack is small.
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    return io::print("ok")
+}
+'''
+
+
+def check_p256(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, P256_PLEB, "p256", tmp, [])
+    assert out.strip() == "ok", out
+
+
+RSA_PLEB = r'''
+import std/crypto/ecdsa
+import std/crypto/modular
+import std/crypto/rsa
+import std/crypto/sha256
+import std/encoding/hex
+import std/io
+import std/math/bits
+import std/task
+
+func hexed(text: str) list<byte> {
+    data, e := hex::decode(text)
+    if e != noerr { return [] }
+    return data
+}
+
+func changed(data: &list<byte>, at: int) list<byte> {
+    out := data.clone()
+    out[at.clone()] = bits::low_byte(bits::bit_xor(bits::byte_to_int(out[at.clone()].clone()), 1))
+    return out
+}
+
+func all() err {
+    n := hexed("bc59dae4d3a5f6d2c0cda6217a4f9616a9a216802c13c8b1e3c4c6560d634a98a608703e7290d6c5740f72da2db875258e51887776be6ef8275fc524ca2103f42147a6138cad88b0713004c9269dd682c49ccffdebb69a2cbf262cf7436c18611ae392fbbe85593d1344499d137aed88933587341d4012b9146d6a08e5fd5ff64b5bdf821cb7150ebe53e402332fd36255e9ba01f746b04c84882e53755531ce6bf77a0064c62bedf9b9f22e238e5f7ca19d50c47a25419892ebd0153985bd78eb3272f420d0a1e6753109ab354d4159af64e7408530d7b1aba9b62446ef572e728046ee85b528b292c79dc831a4ae3f16e9d4fbd179792fac798472e0ecd37d")
+    e := hexed("010001")
+    p := hexed("dfcef0684524057c4575d4b5257c0cf3b2a5018b708a10bf5ae1bd8e3771c869409ddae900cab7601f391ab969abdd98d2022bb838c22ae2b41385a9c773314aef5522fd97af4ae43667abd582854fe1bf7f42f8e035547e0a93a39d9dc7950634029032be3b55586a7265344216d7a97371c851e8b814a37dfef35c2380019d")
+    q := hexed("d7714e84c8dc85a227e94832fbcb284a3c9622e5b1ee953453efd27e07e5c0b3346ba2c434e036df4a26f2601b8e012af1c645f25803eb49d944c2a45271a36dca77db94661aa3b0be30fade3cf08478fcad8395aab7c3021513431011e77af5e82762599fb3cf32708883f30443379c30f5d0ebad8ed05d7d5a4e99c296e361")
+    dp := hexed("bcfef4d728a3ed99eed23d48a799e51a1a5eeb3a0454232664a9c2b8092c25d0740799a82fca0026c4d72531340235846abbf88d7e28c1ac65e32279a7fb27c21eefa737bd53030c4ac12b43870fead039354fa9f9342fe0ac2fd6f830182d496abc4b66fe6bfe7b4690c9d3e28785a10be32705bc5f4ed66d7cd1a79a36eba5")
+    dq := hexed("554f51b734ce55c03b2b9de24a604ce8f08ac6f0cb7f5ce7a6a11d69b878dad05b5e8fca3fe1d4f8a02541ee9a9aa58dbac537675a40db0798182936e64a875b6f43fcd80b825af51eaac87bfe07837d6118d83508afd1715ea50cf62d10cb58da7fd5eb05592f1f9afe03b9d42345befc882a1d58d16762cdc357c27d1240a1")
+    inverse := hexed("3c6c747e290504d3fc7b2c8105485e4888a507ced5da218f7d06d0fc3ed9e99c24b1a86652e7898bf4a9070c69035256c6aa25215be26ebd9f4e4b3bc71c5348fabace151251d274c417a38047685aa64c5ccb54ad6cd493c054d13c76b412bd7424b4103e7b88e6ce657fb32c9521a57c2b86c23c21701d0d1efe99b0749992")
+    text := "pleb".bytes()
+    d256 := sha256::sum(&text)
+    d384 := hexed("39a8d748ddefcb1fa51b5a929dabd91166b375f129e2d35839c0d96c6c92f6b652380fe6a61961ff5b68be54fa33411a")
+    # Signatures by OpenSSL.
+    s256 := hexed("4dc3399f39dde6e6dcac1e0ea450b6b11ec4a51909afaae94b89c1e442b35a74c1199eb9680442ade0fe7582d1353aadf646873eb85eb548a89c63c3465a90442ba4f69857a6969d8b88346cf047d74cf0134317a65a5104db263e600b6825cce93627ec57ff632a9b07a5eadaa1a80ccb13be453c8fd5677573a6c7125a3f943e056d5a051dac09b15ed295d4a646e3b55c2c6a095c6fd747048b439372d974299ef7cd079dda7b9657ba3f0246099446efd839a47b99c86d731537f3bb330c97343fb3f9f00a454508da853687d4f7942672bb3054d599ff6ec38a97f413a64d5ea26f3c0da9d07bae716a6c8a2a370ac897223df8bc1a154eca5fd6e06640")
+    s384 := hexed("a8fd135a166dd400f13682f00deb0aca046a1b2dae06f4f7420618e20642f7df696671ab55c69f60df3ac1e9a404984e12640517fe57881994be6c47c074947bd1123269fab36ab65dc412b489910265e34d36b80e8ba8b0beeadaba941f45b14dfe6a7ceb8df97cf22e45b1a7c2588c5b0d8171ccf20532691ecb87619b151952bf775baedaf8cbf9daf4a23eb4f007166dca7ebff0cf7c7fe10c488d15ae3e0d68e6f329ef8f9bb06fcc427912806fa491141dd1c0c62cadbf44ba450ea0995d15853bd745aa13c68dfc1c56a9b5a9d8abaf745df42bcbe6f1337495605a05c6b7def4edb55f8e3a0e666a2ac125d47f90fd09524477960b055a93d6d1eb3d")
+    pss := hexed("95530c95326c38df670dec505eb704b6182f2d1175d9b1b16ba32dea24a8653bd0181d2d339498a30e42a43e0b2328b6959f3b771325d885a95a91af893b0746c54049199c6ae22047f95ee919fbe50350cc99459a8754ebc150304cf7dbe6ee7f26eeb42c1d0b4c01fe9cd688f7463eab193898ec4da9f1ef963655265471a13173f7ae1f3852ea153a75904316a2bc71934d71faeeb0b384f31599f12bcdb5f98c2bbc175dffdd75bc54818a087b5161bbc9e973c39560189f5fbe0e5a29b063d1c4b6c0a850a8d47fc763d0d5a8f83e44c06e3f62936fd8e17a8ee3c5c72bf90641650661ff0ee43f75860ca0459c64d1e6e891c506b0725585a1bee402f0")
+    public, e1 := rsa::public_key(&n, &e)
+    if e1 != noerr { return e1 }
+    if !rsa::verify_pkcs1(&public, &d256, &s256) || !rsa::verify_pkcs1(&public, &d384, &s384) || !rsa::verify_pss(&public, &d256, &pss) { return error("a good signature is refused") }
+    if rsa::verify_pkcs1(&public, &d256, &s384) || rsa::verify_pss(&public, &d256, &s256) || rsa::verify_pkcs1(&public, &d256, &pss) { return error("one kind passes for another") }
+    for at in [0, 100, 255] {
+        bad := changed(&s256, at.clone())
+        worse := changed(&pss, at)
+        if rsa::verify_pkcs1(&public, &d256, &bad) || rsa::verify_pss(&public, &d256, &worse) { return error("a changed signature passes") }
+    }
+    key, e2 := rsa::private_key(&n, &e, &p, &q, &dp, &dq, &inverse)
+    if e2 != noerr { return e2 }
+    mine, e3 := rsa::sign_pss(&key, &d256, &d256)
+    if e3 != noerr { return e3 }
+    if !rsa::verify_pss(&public, &d256, &mine) { return error("our own signature is refused") }
+    wrong := changed(&dq, 60)
+    none, e4 := rsa::private_key(&n, &e, &p, &q, &dp, &wrong, &inverse)
+    if e4 == noerr { return error("parts that don't fit are taken") }
+    small := n.slice(0, 128)
+    short, e5 := rsa::public_key(&small, &e)
+    if e5 == noerr { return error("1024 bits are taken") }
+
+    for c in [("256", hexed("04e308fc11247b3a618717f9c62bb9c1f36a739e840c20bb4eba582bfc2f4a84aaf404d4e481ac76a4bf37b8ec5f68c5a93856ee6573587387d26de3148a2cff6e"), hexed("3045022100e0b46d9a3405f79ec4572ae33bd3b0fe9385d3237a4c12371b1d3c84074c18d7022047a970d2e7756f5111e5fbadaced721123a2185c5bba5109e92b48875a6541f6")), ("384", hexed("0454e66994de29657518d9d784b677589280d906dedc61186c9294f25c94b3536673ac0ac07f678b3619102e285d56c683c1d76a9b7b1209a2e461f2b072b1d180c9c4ecea443cfce75e2b54c7bd8928402781eb47cbc4c6ab933542882be69d13"), hexed("306402304b60daec439e5289f7f993dd14661bf4784db9827caeeba21e3d994e2980a1bd55832f91f993ade36ab4c4ab84e1c64a0230423880c05d3fb7243e3aff050b1ce5ac2455a3c631f8b42e2179ce7cd294e6164ad971060b4f87f923911a5680cf578f"))] {
+        curve := if c.0 == "256" { ecdsa::p256() } else { ecdsa::p384() }
+        key := c.1.clone()
+        made := c.2.clone()
+        if !ecdsa::verify(&curve, &key, &d384, &made) { return error("P-%s refuses a good signature", c.0) }
+        for at in [0, 1, 10, made.len() - 1] {
+            bad := changed(&made, at)
+            if ecdsa::verify(&curve, &key, &d384, &bad) { return error("P-%s takes a changed signature", c.0) }
+        }
+        off := changed(&key, 20)
+        other := changed(&d384, 0)
+        if ecdsa::verify(&curve, &off, &d384, &made) || ecdsa::verify(&curve, &key, &other, &made) { return error("P-%s takes another key or digest", c.0) }
+    }
+    # 2 ^ 200 modulo 2^128 - 159, and what has no answer.
+    x := hexed("ffffffffffffffffffffffffffffff61")
+    m, e6 := modular::new(&x)
+    if e6 != noerr { return e6 }
+    two := hexed("02")
+    times := hexed("c8")
+    got := modular::power(&m, &two, &times)
+    if hex::encode(&got) != "0000000000009f000000000000000000" { return error("modular power") }
+    even := changed(&x, 15)
+    nothing, e7 := modular::new(&even)
+    if e7 == noerr { return error("an even modulus is taken") }
+    return noerr
+}
+
+# In a task, whose stack is small.
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    return io::print("ok")
+}
+'''
+
+
+def check_rsa(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, RSA_PLEB, "rsa", tmp, [])
+    assert out.strip() == "ok", out
+
+
+PROVEN_PLEB = r'''
+import std/crypto/ecdsa
+import std/crypto/ed25519
+import std/crypto/modular
+import std/crypto/p256
+import std/crypto/sha512
+import std/encoding/hex
+import std/io
+import std/math/bits
+import std/process
+import std/task
+
+func hexed(text: str) list<byte> {
+    data, e := hex::decode(text)
+    if e != noerr { return [] }
+    return data
+}
+
+# Where s2n-bignum is there it has to be used, and the code in plain Pleb has to give the same.
+func all(expected: bool) err {
+    if (p256::base_table().len() == 0) != expected { return error("s2n-bignum: expected %s", expected.to_str()) }
+    # Rare cases of adding points, which random signatures never meet.
+    for c in [("256", "u1 G and u2 Q are the same point", true, hexed("04f15a7f9f58279004e3af49350e2ba8660caedf529064bcf32e775bc7378f0446f8e9cee1a0c489bdcdd6a0d4fe966cf9905aa4e48b2d3cfc63f3aa78cd961a8d"),
+            hexed("aad051842741eee583f534d4e601674d372c59131b190281fb3028077f1b2b7f"),
+            hexed("3044022021a0c4b500906e1c5277208ae23ab5d855deaefc44ae755086af3b8ef71face1022027d629c6f249100c5a251cc1e5ff151796d844f874157c55739e70e509a533df")),
+            ("256", "u1 G + u2 Q is nothing", false, hexed("04f15a7f9f58279004e3af49350e2ba8660caedf529064bcf32e775bc7378f0446f8e9cee1a0c489bdcdd6a0d4fe966cf9905aa4e48b2d3cfc63f3aa78cd961a8d"),
+            hexed("be06f08dcd52fc7f46bf761a92256c5809ade729822a23c128cdd58a880fe84c"),
+            hexed("30440220454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a10220043a718774c572bd8a25adbeb1bfcd5c0256ae11cecf9f9c3f925d0e52beaf89")),
+            ("256", "x of the sum is beyond n", true, hexed("045675694fc334438717b7939e3da303f1bc4c77ef7ba3e51628730618d7d716d7cc9b4a59a4694ca61138d66cd59b23f5a5ca6fe44e656c4e448fea343c4a34a1"),
+            hexed("0000000000000000000000000000000000000000000000000000000000001234"),
+            hexed("3025020103022041242b9fae56fad4e6e77dfe33cb18d1c3fc583f988cf25ef9f2d9be0d440bbb")),
+            ("256", "a digest of zero", true, hexed("0438a829354dd865bc3d91ec8dcf1407d3e6c954ae9553cce94b62248c289d815f91dd9b5bea04bd690745c8d397384b92d5a6731ea428c551a6b5e418d13c1cb7"),
+            hexed("0000000000000000000000000000000000000000000000000000000000000000"),
+            hexed("304402207640617e32ab1669d633b7c1edb758002f6966a33e0bd13f6556b739204d212902205b840157e7e86aef3b3fd0fc24f3add34d3e7f210370d429475ed1bcd3e7fca2")),
+            ("384", "u1 G and u2 Q are the same point", true, hexed("04edca47770fed765177e5bbb3ff8e9c479db3214018725d363208fcc77e989753edb0919b94e0b4e1223717fcc16ee51cdd23a6ca652e1429ddf6f4138021b4730deaf1ba1508d050f867e56f38bd2fbff478f95c60c47a2484da37e0db5c0406"),
+            hexed("f313f6615f6dbabb9e12a0b4e79b237dff45638c9ad9720b4b15371681c4e69a8b3d954b1d276c84739d1c93d5cdf02a"),
+            hexed("306402307ba047a940d7f6b72423572bb47a362cf33bc6716b109e6c912e11459659a52d2f4fb76a87fca55b42426b453ce386ac02301df16844e4bb7465ab461f197f5d124bc8044a17da6f9311e67abe1c880e14ac297f29ba37c700e0526d41f6e1762c5d")),
+            ("384", "u1 G + u2 Q is nothing", false, hexed("04edca47770fed765177e5bbb3ff8e9c479db3214018725d363208fcc77e989753edb0919b94e0b4e1223717fcc16ee51cdd23a6ca652e1429ddf6f4138021b4730deaf1ba1508d050f867e56f38bd2fbff478f95c60c47a2484da37e0db5c0406"),
+            hexed("357194b488201f81c4ccbc192829953a158b7136f4dd4502dc0d2b5a4b15651bb7d09422d0d96890189a31cb32d016c7"),
+            hexed("3064023075d37880e899ba856e8504e8588796691b90dd93853e7e4507c68d9941dbddf430663b0ed30942f3d3d7f986e5989efe02305335f048bddebe600ae6edb89b36da3a2d7c18bc53b83e2fa577cc9a4f262fc1c3741830955303a0158e7d48be7965f8"))] {
+        size, what, want, public, digest, signature := c
+        curve := if size == "256" { ecdsa::p256() } else { ecdsa::p384() }
+        if ecdsa::verify(&curve, &public, &digest, &signature) != want { return error("P-%s: %s", size, what) }
+        last := signature.len() - 1
+        signature[last.clone()] = if signature[last] == 0x01 { 0x02 } else { 0x01 }
+        if ecdsa::verify(&curve, &public, &digest, &signature) { return error("P-%s, changed: %s", size, what) }
+    }
+    # RFC 7748 section 5.2: the result after one and after 1,000 rounds.
+    k := hexed("0900000000000000000000000000000000000000000000000000000000000000")
+    u := k.clone()
+    rounds := if expected { 1000 } else { 1 }
+    for i := 0; i < rounds; i = i + 1 {
+        out, e := ed25519::x25519(&k, &u)
+        if e != noerr { return e }
+        if i < 20 && ed25519::plain_x25519(&k, &u) != out { return error("x25519: round %d differs", i) }
+        u = k
+        k = out
+    }
+    want := if expected { "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51" } else { "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079" }
+    if hex::encode(&k) != want { return error("x25519: the rounds end in %s", hex::encode(&k)) }
+    zero := hexed("0000000000000000000000000000000000000000000000000000000000000000")
+    none, e1 := ed25519::x25519(&k, &zero)
+    if e1 == noerr { return error("x25519 takes a point of small order") }
+    # The highest bit of a point does not count.
+    low := u.clone()
+    low[31] = 0x05
+    high := u.clone()
+    high[31] = 0x85
+    a, e2 := ed25519::x25519(&k, &low)
+    if e2 != noerr { return e2 }
+    b, e3 := ed25519::x25519(&k, &high)
+    if e3 != noerr { return e3 }
+    if a != b { return error("x25519 counts the highest bit of a point") }
+
+    # Two keys that RFC 8032 section 5.1.3 refuses: y = p + 1, and x = 0 with the sign bit. Read leniently both are the
+    # neutral point, for which this signature would be right.
+    forged := hexed("01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+    for text in ["eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f", "0100000000000000000000000000000000000000000000000000000000000080"] {
+        key := hexed(text)
+        taken, e10 := ed25519::verify(&key, &u, &forged)
+        if e10 != noerr { return e10 }
+        if taken || ed25519::plain_verify(&key, &u, &forged) { return error("ed25519 takes a key that stands for no point") }
+    }
+
+    # Ed25519, multiples of the base point of P-256, and powers modulo a number of 256 bits.
+    table := p256::plain_table()
+    base: list<byte>
+    odd := hexed("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551")
+    m, e4 := modular::new(&odd)
+    if e4 != noerr { return e4 }
+    seed := k.clone()
+    for i := 0; i < 3; i = i + 1 {
+        public, e5 := ed25519::public_key(&seed)
+        if e5 != noerr { return e5 }
+        if public != ed25519::plain_public_key(&seed) { return error("ed25519: public keys differ") }
+        made, e6 := ed25519::sign(&seed, &u)
+        if e6 != noerr { return e6 }
+        if made != ed25519::plain_sign(&seed, &u) { return error("ed25519: signatures differ") }
+        good, e7 := ed25519::verify(&public, &u, &made)
+        if e7 != noerr { return e7 }
+        if !good || !ed25519::plain_verify(&public, &u, &made) { return error("ed25519: a good signature is refused") }
+        # The order added to s, which must not give a second signature.
+        order := hexed("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010")
+        more  := made.clone()
+        carry := 0
+        for j := 0; j < 32; j = j + 1 {
+            carry = carry + bits::byte_to_int(made[j.clone() + 32].clone()) + bits::byte_to_int(order[j.clone()].clone())
+            more[j + 32] = bits::low_byte(carry.clone())
+            carry = bits::shr(carry, 8)
+        }
+        twice, e9 := ed25519::verify(&public, &u, &more)
+        if e9 != noerr { return e9 }
+        if twice { return error("ed25519: s with the order added is taken") }
+        made[5] = if made[5] == 0x01 { 0x02 } else { 0x01 }
+        bad, e8 := ed25519::verify(&public, &u, &made)
+        if e8 != noerr { return e8 }
+        if bad { return error("ed25519: a changed signature is taken") }
+        small := seed.clone()
+        small[0] = 0x01
+        n := p256::from_bytes(&small)
+        ready := p256::base_table()
+        if p256::coordinates(p256::base_times(&ready, n.clone())) != p256::coordinates(p256::base_times(&table, n.clone())) { return error("p256: the table of base_table() does not serve") }
+        if expected && p256::proven_times(n.clone(), &base) != p256::coordinates(p256::base_times(&table, n)) { return error("p256: points differ") }
+        slow := modular::plain_power(&m, &u, &seed)
+        if modular::power(&m, &u, &seed) != slow || modular::power_public(&m, &u, &seed) != slow { return error("modular: powers differ") }
+        h := sha512::sum(&seed)
+        seed = h.slice(0, 32)
+    }
+    return noerr
+}
+
+# In a task, whose stack is small.
+func main() err {
+    args, e := process::args()
+    if e != noerr { return e }
+    h := task::spawn(all, args[0] == "true")
+    e2 := h.join()
+    if e2 != noerr { return e2 }
+    return io::print("ok")
+}
+'''
+
+
+def check_proven(compiler: Path, tmp: Path) -> None:
+    expected = sys.platform == "linux" and platform.machine() == "x86_64"
+    out = build_and_run(compiler, PROVEN_PLEB, "proven", tmp, [str(expected).lower()])
+    assert out.strip() == "ok", out
 
 
 def make_py_png(path: Path) -> None:
@@ -2129,6 +2473,18 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. P-256 key agreement
+        check_p256(compiler, tmp)
+        print("  [ok] P-256 key agreement")
+
+        # 9. RSA and ECDSA signatures
+        check_rsa(compiler, tmp)
+        print("  [ok] RSA and ECDSA signatures")
+
+        # 10. The proven arithmetic of s2n-bignum
+        check_proven(compiler, tmp)
+        print("  [ok] s2n-bignum and plain Pleb agree")
 
         elapsed = time.monotonic() - t0
         print(

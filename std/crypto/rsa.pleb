@@ -1,0 +1,229 @@
+import std/bytes
+import std/crypto/hmac
+import std/crypto/modular
+import std/crypto/sha256
+import std/math/bits
+
+# RSA signatures (RFC 8017) with keys of 2048 to 4096 bits: PSS, as TLS 1.3 signs handshakes with, and checking of
+# PKCS #1 v1.5, as most certificates are signed.
+#
+# Signing takes the same steps whatever the private key and the message, so its timing gives nothing away. Every
+# signature is checked before it is returned, as a wrong one could reveal the key.
+
+struct Public {
+    # How many bytes the modulus has.
+    size:     int,
+    modulus:  list<byte>,
+    exponent: list<byte>,
+    # The modulus in the form that the arithmetic takes.
+    ready: modular::Modulus,
+}
+
+struct Private {
+    public:  Public,
+    p:       modular::Modulus,
+    q:       modular::Modulus,
+    dp:      list<byte>,
+    dq:      list<byte>,
+    inverse: list<byte>,
+}
+
+func no_public() Public { return Public{size: 0, modulus: [], exponent: [], ready: modular::no_modulus()} }
+func no_private() Private {
+    return Private{public: no_public(), p: modular::no_modulus(), q: modular::no_modulus(), dp: [],
+            dq: [], inverse: []}
+}
+
+# Whether a modulus of this many bytes is supported.
+func valid_size(size: int) bool { return size >= 256 && size <= 512 && size % 16 == 0 }
+
+# Returns data in exactly size bytes, with zeros in front or without the zeros that it has. Empty if it is longer.
+func fitted(data: &list<byte>, size: int) list<byte> {
+    from := 0
+    for from < data.len() && data[from.clone()] == 0x00 { from = from + 1 }
+    out: list<byte>
+    if data.len() - from > size { return out }
+    for i := data.len() - from; i < size; i = i + 1 { out.push(0x00) }
+    out = out + data.slice(from, data.len())
+    return out
+}
+
+# Whether a is the smaller of two big-endian numbers of the same size.
+func below(a: &list<byte>, b: &list<byte>) bool {
+    for i := 0; i < a.len() && i < b.len(); i = i + 1 {
+        x := bits::byte_to_int(a[i.clone()].clone())
+        y := bits::byte_to_int(b[i.clone()].clone())
+        if x != y { return x < y }
+    }
+    return false
+}
+
+# Makes a public key from its modulus and exponent, which are big-endian.
+func public_key(modulus: &list<byte>, exponent: &list<byte>) (Public, err) {
+    n := fitted(modulus, 512)
+    for n.len() > 0 && n[0] == 0x00 { n = n.slice(1, n.len()) }
+    if !valid_size(n.len()) || bits::byte_to_int(n[0].clone()) < 128 {
+        return no_public(), error("rsa: want a key of 2048 to 4096 bits, in steps of 128")
+    }
+    e     := fitted(exponent, 8)
+    three := fitted(&e, 8)
+    if e.len() != 8 { return no_public(), error("rsa: the public exponent is too large") }
+    least: list<byte> = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03]
+    if below(&three, &least) || bits::byte_to_int(e[7].clone()) % 2 == 0 { return no_public(), error("rsa: bad public exponent") }
+    ready, problem := modular::new(&n)
+    if problem != noerr { return no_public(), error("rsa: bad modulus") }
+    return Public{size: n.len(), modulus: n, exponent: e, ready: ready}, noerr
+}
+
+# Makes a private key from the numbers of an RSAPrivateKey (RFC 8017 appendix A.1.2), and checks that they fit.
+func private_key(
+    modulus:  &list<byte>,
+    exponent: &list<byte>,
+    p:        &list<byte>,
+    q:        &list<byte>,
+    dp:       &list<byte>,
+    dq:       &list<byte>,
+    inverse:  &list<byte>
+) (Private, err) {
+    public, e1 := public_key(modulus, exponent)
+    if e1 != noerr { return no_private(), e1 }
+    half   := public.size.clone() / 2
+    first  := fitted(p, half.clone())
+    second := fitted(q, half.clone())
+    key    := Private{public: public, p: modular::no_modulus(), q: modular::no_modulus(),
+            dp: fitted(dp, half.clone()),
+            dq: fitted(dq, half.clone()), inverse: fitted(inverse, half.clone())}
+    unusable := error("rsa: the parts of the private key do not fit together")
+    for part in [first.clone(), second.clone(), key.dp.clone(), key.dq.clone(),
+            key.inverse.clone()] {
+        if part.len() != half { return no_private(), unusable }
+    }
+    # Both primes have to fill their half.
+    if bits::byte_to_int(first[0].clone()) < 128 || bits::byte_to_int(second[0].clone()) < 128 { return no_private(), unusable }
+    if !below(&key.dp, &first) || !below(&key.dq, &second) || !below(&key.inverse, &first) { return no_private(), unusable }
+    ready_p, e3 := modular::new(&first)
+    if e3 != noerr { return no_private(), unusable }
+    ready_q, e4 := modular::new(&second)
+    if e4 != noerr { return no_private(), unusable }
+    key.p = ready_p
+    key.q = ready_q
+    # Two different numbers, as some mistakes would only show with one of them.
+    for start in ["one", "two"] {
+        words  := start.bytes()
+        digest := sha256::sum(&words)
+        s, e2 := sign_pss(&key, &digest, &digest)
+        if e2 != noerr { return no_private(), unusable }
+    }
+    return key, noerr
+}
+
+# Raises data to the private exponent, and makes sure that the public one leads back.
+func private_power(key: &Private, data: &list<byte>) (list<byte>, err) {
+    half := key.public.size.clone() / 2
+    zero: list<byte>
+    parts: list<list<byte>>
+    # data modulo each prime, raised.
+    for one in [(key.p.clone(), key.dp.clone()), (key.q.clone(), key.dq.clone())] {
+        parts.push(modular::power(&one.0, data, &one.1))
+    }
+    out  := modular::join(&key.p, &key.q, &parts[0], &parts[1], &key.inverse)
+    back := modular::power_public(&key.public.ready, &out, &key.public.exponent)
+    if !hmac::equal(&back, data) { return zero, error("rsa: the signature came out wrong") }
+    return out, noerr
+}
+
+# MGF1 with SHA-256: as many bytes as asked for, from a seed.
+func mask(seed: &list<byte>, size: int) list<byte> {
+    out: list<byte>
+    for i := 0; out.len() < size; i = i + 1 {
+        block := seed.clone()
+        for shift in [24, 16, 8, 0] { block.push(bits::low_byte(bits::shr(i.clone(), shift))) }
+        digest := sha256::sum(&block)
+        out = out + digest
+    }
+    return out.slice(0, size)
+}
+
+func mixed(a: &list<byte>, b: &list<byte>) list<byte> {
+    out := a.clone()
+    for i := 0; i < a.len() && i < b.len(); i = i + 1 {
+        out[i.clone()] = bits::low_byte(bits::bit_xor(bits::byte_to_int(a[i.clone()].clone()),
+                bits::byte_to_int(b[i.clone()].clone())))
+    }
+    return out
+}
+
+func salted(digest: &list<byte>, salt: &list<byte>) list<byte> {
+    all: list<byte>
+    for all.len() < 8 { all.push(0x00) }
+    all = all + digest.clone()
+    all = all + salt.clone()
+    return sha256::sum(&all)
+}
+
+# Signs a SHA-256 digest with RSASSA-PSS. The salt is 32 random bytes.
+func sign_pss(key: &Private, digest: &list<byte>, salt: &list<byte>) (list<byte>, err) {
+    if digest.len() != 32 || salt.len() != 32 { return [], error("rsa: want 32 bytes each of digest and salt") }
+    seal := salted(digest, salt)
+    db: list<byte>
+    for db.len() < key.public.size - 66 { db.push(0x00) }
+    db.push(0x01)
+    db = db + salt.clone()
+    cover := mask(&seal, db.len())
+    data  := mixed(&db, &cover)
+    data[0] = bits::low_byte(bits::byte_to_int(data[0].clone()) % 128)
+    data = data + seal
+    data.push(0xbc)
+    return private_power(key, &data)
+}
+
+# What a signature was made from, or nothing if it can't be one.
+func opened(key: &Public, signature: &list<byte>) list<byte> {
+    if signature.len() != key.size || !below(signature, &key.modulus) { return [] }
+    return modular::power_public(&key.ready, signature, &key.exponent)
+}
+
+# Tells whether signature is an RSASSA-PSS signature of a SHA-256 digest, with a salt of 32 bytes.
+func verify_pss(key: &Public, digest: &list<byte>, signature: &list<byte>) bool {
+    data := opened(key, signature)
+    size := data.len()
+    if digest.len() != 32 || size < 256 || data[size.clone() - 1] != 0xbc || bits::byte_to_int(data[0].clone()) > 127 { return false }
+    seal   := data.slice(size.clone() - 33, size.clone() - 1)
+    masked := data.slice(0, size.clone() - 33)
+    cover  := mask(&seal, masked.len())
+    db     := mixed(&masked, &cover)
+    db[0] = bits::low_byte(bits::byte_to_int(db[0].clone()) % 128)
+    at := db.len() - 33
+    for i := 0; i < at; i = i + 1 {
+        if db[i.clone()] != 0x00 { return false }
+    }
+    if db[at.clone()] != 0x01 { return false }
+    salt := db.slice(at + 1, db.len())
+    want := salted(digest, &salt)
+    return hmac::equal(&want, &seal)
+}
+
+# Tells whether signature is an RSASSA-PKCS1-v1_5 signature of a SHA-256, SHA-384 or SHA-512 digest. The digest's size
+# says which.
+func verify_pkcs1(key: &Public, digest: &list<byte>, signature: &list<byte>) bool {
+    data := opened(key, signature)
+    kind := 0
+    if digest.len() == 32 { kind = 1 }
+    if digest.len() == 48 { kind = 2 }
+    if digest.len() == 64 { kind = 3 }
+    if data.len() < 256 || kind == 0 { return false }
+    # The DigestInfo in front of the digest, whole, as reading a wrong one leniently has led to forgeries.
+    info: list<byte> = [0x30, bits::low_byte(digest.len() + 17), 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86,
+            0x48, 0x01, 0x65,
+            0x03, 0x04, 0x02, bits::low_byte(kind), 0x05, 0x00, 0x04, bits::low_byte(digest.len())]
+    want: list<byte> = [0x00, 0x01]
+    for want.len() < data.len() - 20 - digest.len() { want.push(0xff) }
+    want.push(0x00)
+    want = want + info
+    want = want + digest.clone()
+    return bytes::equal(&want, &data)
+}
+
+law short_keys_are_refused() {
+    valid_size(128) == false
+}

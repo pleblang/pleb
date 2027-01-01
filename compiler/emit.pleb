@@ -1081,6 +1081,17 @@ func intrinsic(asm: &mut Asm, dst: int, name: str, operands: list<int>, runtime:
         }
         return
     }
+    if name.starts_with("s2n_") {
+        if os == "linux" {
+            registers := [rdi, rsi, rdx, rcx, r8, r9]
+            for index := 0; index < operands.len(); index = index + 1 {
+                word(asm, registers[index.clone()].clone(), &operands, index.clone())
+            }
+            x86::call(asm, "rt." + name)
+            int_result(asm, dst, rax)
+        }
+        return
+    }
     if name == "load" || name == "load_byte" {
         word(asm, rcx, &operands, 0)
         word(asm, rdx, &operands, 1)

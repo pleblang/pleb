@@ -1,0 +1,345 @@
+# Checking ECDSA signatures (FIPS 186-5) on NIST P-256 and P-384, as certificates have them.
+#
+# Everything here is public, so this takes shortcuts that signing may not: see std/crypto/p256 for that.
+#
+# On Linux x86-64 the arithmetic on points is that of s2n-bignum, whose machine code is formally proved (see
+# hardening/AUDIT.md).
+
+import std/crypto/modular
+import std/encoding/hex
+import std/math/bits
+
+import host/s2n
+
+# A curve y^2 = x^3 - 3 x + b with a base point, in Montgomery form. size is that of a coordinate in bytes.
+struct Curve {
+    size:  int,
+    field: modular::Modulus,
+    order: modular::Modulus,
+    b:     list<int>,
+    x:     list<int>,
+    y:     list<int>,
+}
+
+# A point x / z, y / z. All zero but for y is the point at infinity.
+type Point = (list<int>, list<int>, list<int>)
+
+func ready(size: int, p: str, n: str, rest: str) Curve {
+    none := Curve{size: 0, field: modular::no_modulus(), order: modular::no_modulus(), b: [], x: [],
+            y: []}
+    pb, e1 := hex::decode(p)
+    if e1 != noerr { return none }
+    nb, e2 := hex::decode(n)
+    if e2 != noerr { return none }
+    all, e3 := hex::decode(rest)
+    if e3 != noerr { return none }
+    field, e4 := modular::new(&pb)
+    if e4 != noerr { return none }
+    order, e5 := modular::new(&nb)
+    if e5 != noerr { return none }
+    parts: list<list<int>>
+    for i := 0; i < 3; i = i + 1 {
+        part := all.slice(i * size, i * size + size)
+        parts.push(modular::reduced(&field, &part))
+    }
+    return Curve{size: size, field: field, order: order, b: parts[0].clone(), x: parts[1].clone(),
+            y: parts[2].clone()}
+}
+
+# These take a moment to make, so keep them.
+func p256() Curve {
+    return ready(32, "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+            "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+            "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b" +
+            "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296" +
+            "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
+}
+
+func p384() Curve {
+    return ready(48, "ffffffffffffffffffffffffffffffffffffffffffffffff" +
+            "fffffffffffffffeffffffff0000000000000000ffffffff",
+            "ffffffffffffffffffffffffffffffffffffffffffffffff" +
+            "c7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+            "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe814112" +
+            "0314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef" +
+            "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b98" +
+            "59f741e082542a385502f25dbf55296c3a545e3872760ab7" +
+            "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147c" +
+            "e9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f")
+}
+
+# Reads the DER INTEGER at pos as size bytes, and returns where it ends, or -1 if it is none.
+func part(data: &list<byte>, pos: int, size: int) (list<byte>, int) {
+    if pos + 2 > data.len() || data[pos.clone()] != 0x02 { return [], -1 }
+    length := bits::byte_to_int(data[pos.clone() + 1].clone())
+    from   := pos + 2
+    end    := from.clone() + length.clone()
+    if length < 1 || length > size + 1 || end > data.len() || bits::byte_to_int(data[from.clone()].clone()) > 127 { return [], -1 }
+    if data[from.clone()] == 0x00 {
+        # Only in front of a number that would look negative without it.
+        if length == 1 || bits::byte_to_int(data[from.clone() + 1].clone()) < 128 { return [], -1 }
+        from = from + 1
+    }
+    if end - from > size { return [], -1 }
+    out: list<byte>
+    for i := end - from; i < size; i = i + 1 { out.push(0x00) }
+    return out + data.slice(from, end.clone()), end
+}
+
+# Adds two points with the complete formulas of Renes, Costello and Batina (2016, algorithm 4), which hold for every
+# pair, doubling and the point at infinity included.
+func plus(c: &Curve, p: &Point, q: &Point) Point {
+    t0 := modular::mul(&c.field, &p.0, &q.0)
+    t1 := modular::mul(&c.field, &p.1, &q.1)
+    t2 := modular::mul(&c.field, &p.2, &q.2)
+    t3 := modular::add(&c.field, &p.0, &p.1)
+    t4 := modular::add(&c.field, &q.0, &q.1)
+    t3 = modular::mul(&c.field, &t3, &t4)
+    t4 = modular::add(&c.field, &t0, &t1)
+    t3 = modular::sub(&c.field, &t3, &t4)
+    t4 = modular::add(&c.field, &p.1, &p.2)
+    x3 := modular::add(&c.field, &q.1, &q.2)
+    t4 = modular::mul(&c.field, &t4, &x3)
+    x3 = modular::add(&c.field, &t1, &t2)
+    t4 = modular::sub(&c.field, &t4, &x3)
+    x3 = modular::add(&c.field, &p.0, &p.2)
+    y3 := modular::add(&c.field, &q.0, &q.2)
+    x3 = modular::mul(&c.field, &x3, &y3)
+    y3 = modular::add(&c.field, &t0, &t2)
+    y3 = modular::sub(&c.field, &x3, &y3)
+    z3 := modular::mul(&c.field, &c.b, &t2)
+    x3 = modular::sub(&c.field, &y3, &z3)
+    z3 = modular::add(&c.field, &x3, &x3)
+    x3 = modular::add(&c.field, &x3, &z3)
+    z3 = modular::sub(&c.field, &t1, &x3)
+    x3 = modular::add(&c.field, &t1, &x3)
+    y3 = modular::mul(&c.field, &c.b, &y3)
+    t1 = modular::add(&c.field, &t2, &t2)
+    t2 = modular::add(&c.field, &t1, &t2)
+    y3 = modular::sub(&c.field, &y3, &t2)
+    y3 = modular::sub(&c.field, &y3, &t0)
+    t1 = modular::add(&c.field, &y3, &y3)
+    y3 = modular::add(&c.field, &t1, &y3)
+    t1 = modular::add(&c.field, &t0, &t0)
+    t0 = modular::add(&c.field, &t1, &t0)
+    t0 = modular::sub(&c.field, &t0, &t2)
+    t1 = modular::mul(&c.field, &t4, &y3)
+    t2 = modular::mul(&c.field, &t0, &y3)
+    y3 = modular::mul(&c.field, &x3, &z3)
+    y3 = modular::add(&c.field, &y3, &t2)
+    x3 = modular::mul(&c.field, &t3, &x3)
+    x3 = modular::sub(&c.field, &x3, &t1)
+    z3 = modular::mul(&c.field, &t4, &z3)
+    t1 = modular::mul(&c.field, &t3, &t0)
+    z3 = modular::add(&c.field, &z3, &t1)
+    return (x3, y3, z3)
+}
+
+# Tells whether signature, in DER, is one of digest by the owner of a public key, 0x04, x, y. The digest can be of any
+# hash function with 20 bytes or more.
+func verify(c: &Curve, public: &list<byte>, digest: &list<byte>, signature: &list<byte>) bool {
+    size := c.size.clone()
+    if size == 0 || public.len() != 2 * size + 1 || digest.len() < 20 || signature.len() < 8 { return false }
+    if public[0] != 0x04 || signature[0] != 0x30 || bits::byte_to_int(signature[1].clone()) != signature.len() - 2 { return false }
+    r, middle := part(signature, 2, size.clone())
+    if middle < 0 || !in_range(&c.order, &r) { return false }
+    s, last := part(signature, middle, size.clone())
+    if last != signature.len() || !in_range(&c.order, &s) { return false }
+    xb := public.slice(1, size + 1)
+    yb := public.slice(size + 1, 2 * size + 1)
+    if !below(&c.field, &xb) || !below(&c.field, &yb) { return false }
+    k := c.field.limbs.len()
+    x := modular::reduced(&c.field, &xb)
+    y := modular::reduced(&c.field, &yb)
+    zero: list<int>
+    for zero.len() < k { zero.push(0) }
+    small: list<int> = [1]
+    for small.len() < k { small.push(0) }
+    one := modular::enter(&c.field, &small)
+    # The point has to be on the curve: y^2 = x^3 - 3 x + b.
+    square := modular::mul(&c.field, &x, &x)
+    right  := modular::mul(&c.field, &square, &x)
+    for i := 0; i < 3; i = i + 1 { right = modular::sub(&c.field, &right, &x) }
+    right = modular::add(&c.field, &right, &c.b)
+    if modular::mul(&c.field, &y, &y) != right { return false }
+
+    # u1 = digest / s and u2 = r / s, then u1 G + u2 Q in one pass. Of a longer digest the leftmost bits count.
+    count := if digest.len() < size { digest.len() } else { size.clone() }
+    cut := digest.slice(0, count)
+    e := modular::reduced(&c.order, &cut)
+    rm := modular::reduced(&c.order, &r)
+    w := order_inverse(c, &s)
+    m1 := modular::mul(&c.order, &e, &w)
+    m2 := modular::mul(&c.order, &rm, &w)
+    l1 := modular::leave(&c.order, &m1)
+    l2 := modular::leave(&c.order, &m2)
+    u1 := modular::to_bytes(&l1, size.clone())
+    u2 := modular::to_bytes(&l2, size.clone())
+    place := if s2n::s2n_ready() { proven_sum(&u1, &u2, &xb, &yb) } else { plain_sum(c, &u1, &u2, &x, &y) }
+    # x of the sum, modulo the order, has to be r.
+    return place.len() > 0 && modular::reduced(&c.order, &place) == rm
+}
+
+# 1 / s modulo the order, for s from 1 to the order less one.
+func order_inverse(c: &Curve, s: &list<byte>) list<int> {
+    order := modular::to_bytes(&c.order.limbs, c.size.clone())
+    if s2n::s2n_ready() {
+        # The order is a prime, so that it has no factor in common with s.
+        low := reversed(s)
+        order = reversed(&order)
+        out := s2n::mod_invert(&low, &order)
+        out = reversed(&out)
+        return modular::reduced(&c.order, &out)
+    }
+    # By Fermat's little theorem it is s ^ (n - 2). The order is odd and more than two, so its last byte decides.
+    last := c.size - 1
+    order[last.clone()] = bits::low_byte(bits::byte_to_int(order[last].clone()) - 2)
+    sm := modular::reduced(&c.order, s)
+    return modular::raise(&c.order, &sm, &order)
+}
+
+# x of u1 G + u2 Q, or nothing for the point at infinity. Q is x, y in Montgomery form.
+func plain_sum(
+    c:  &Curve,
+    u1: &list<byte>,
+    u2: &list<byte>,
+    x:  &list<int>,
+    y:  &list<int>
+) list<byte> {
+    size := c.size.clone()
+    zero: list<int>
+    for zero.len() < c.field.limbs.len() { zero.push(0) }
+    small := zero.clone()
+    small[0] = 1
+    one  := modular::enter(&c.field, &small)
+    g    := (c.x.clone(), c.y.clone(), one.clone())
+    q    := (x.clone(), y.clone(), one.clone())
+    both := plus(c, &g, &q)
+    sum  := (zero.clone(), one, zero.clone())
+    for i := 0; i < size; i = i + 1 {
+        a := bits::byte_to_int(u1[i.clone()].clone())
+        b := bits::byte_to_int(u2[i.clone()].clone())
+        for bit := 7; bit >= 0; bit = bit - 1 {
+            sum = plus(c, &sum, &sum)
+            first  := bits::bit_and(bits::shr(a.clone(), bit.clone()), 1) == 1
+            second := bits::bit_and(bits::shr(b.clone(), bit.clone()), 1) == 1
+            if first && second { sum = plus(c, &sum, &both) }
+            if first && !second { sum = plus(c, &sum, &g) }
+            if second && !first { sum = plus(c, &sum, &q) }
+        }
+    }
+    if sum.2 == zero { return [] }
+    fewer := modular::to_bytes(&c.field.limbs, size.clone())
+    fewer[size - 1] = bits::low_byte(bits::byte_to_int(fewer[size - 1].clone()) - 2)
+    inverse := modular::raise(&c.field, &sum.2, &fewer)
+    affine  := modular::mul(&c.field, &sum.0, &inverse)
+    plain   := modular::leave(&c.field, &affine)
+    return modular::to_bytes(&plain, size)
+}
+
+# The same by s2n-bignum, for P-256 or P-384 after the size of the numbers, which are big-endian. Q is on the curve.
+func proven_sum(u1: &list<byte>, u2: &list<byte>, x: &list<byte>, y: &list<byte>) list<byte> {
+    size  := u1.len()
+    known := montgomery(size.clone())
+    if known.len() == 0 { return [] }
+    square := known.slice(0, size.clone())
+    g      := known.slice(size.clone(), 4 * size)
+    qx     := reversed(x)
+    qy     := reversed(y)
+    q      := field_mul(&qx, &square) + field_mul(&qy, &square) + known.slice(3 * size, 4 * size)
+    k1     := reversed(u1)
+    k2     := reversed(u2)
+    a      := point_times(&k1, &g)
+    b      := point_times(&k2, &q)
+    # The proof of the addition leaves out one and the same point twice, for which it is wrong.
+    sum := if same_point(&a, &b) { point_double(&a) } else { point_add(&a, &b) }
+    z   := sum.slice(2 * size, 3 * size)
+    if is_zero(&z) { return [] }
+    # x = X / Z^2. A multiplication by one leaves Montgomery form.
+    inverse := field_invert(&z)
+    inverse = field_mul(&inverse, &inverse)
+    top   := sum.slice(0, size.clone())
+    place := field_mul(&top, &inverse)
+    one: list<byte> = [0x01]
+    for one.len() < size { one.push(0x00) }
+    place = field_mul(&place, &one)
+    return reversed(&place)
+}
+
+# Numbers modulo p, little-endian: R^2, then x R, y R and R for the base point, where R is 2^256 or 2^384.
+func montgomery(size: int) list<byte> {
+    text := if size == 32 {
+        "0300000000000000fffffffffbfffffffefffffffffffffffdffffff04000000" +
+                "3c14a918d430e77901b6ed5ffc95ba75102562772b73fb79c65537a5765f9018" +
+                "0a5695ce5753f2dd5ce419bae4b84a8b25f321dd8886e8d2855d882518ff7185" +
+                "010000000000000000000000fffffffffffffffffffffffffeffffff00000000"
+    } else {
+        "01000000feffffff000000000200000000000000feffffff0000000002000000" +
+                "01000000000000000000000000000000" +
+                "28b5c0496675d03d38ced6a0e278e3206e4d1b54fc3a9c87ff0ea35984865464" +
+                "2bde4e6123f72f8113159e29c2ad3a4d" +
+                "fea4034bad3d0423aca9b47bbfa8bfa150b0832e56e7ad8bd9fff4681952c3c6" +
+                "40a86939260280dde9c5155ac2ab782b" +
+                "01000000ffffffffffffffff0000000001000000000000000000000000000000" +
+                "00000000000000000000000000000000"
+    }
+    all, problem := hex::decode(text)
+    if problem != noerr { return [] }
+    return all
+}
+
+func field_mul(a: &list<byte>, b: &list<byte>) list<byte> { return if a.len() == 32 { s2n::p256_mul(a, b) } else { s2n::p384_mul(a, b) } }
+func field_invert(a: &list<byte>) list<byte> { return if a.len() == 32 { s2n::p256_invert(a) } else { s2n::p384_invert(a) } }
+func point_times(k: &list<byte>, p: &list<byte>) list<byte> { return if k.len() == 32 { s2n::p256_times(k, p) } else { s2n::p384_times(k, p) } }
+func point_double(p: &list<byte>) list<byte> { return if p.len() == 96 { s2n::p256_double(p) } else { s2n::p384_double(p) } }
+func point_add(p: &list<byte>, q: &list<byte>) list<byte> { return if p.len() == 96 { s2n::p256_add(p, q) } else { s2n::p384_add(p, q) } }
+
+func reversed(data: &list<byte>) list<byte> {
+    out: list<byte>
+    for i := data.len() - 1; i >= 0; i = i - 1 { out.push(data[i.clone()].clone()) }
+    return out
+}
+
+func is_zero(data: &list<byte>) bool {
+    for b in data.clone() {
+        if b != 0x00 { return false }
+    }
+    return true
+}
+
+# Whether two points are the same and not at infinity: X1 Z2^2 = X2 Z1^2 and Y1 Z2^3 = Y2 Z1^3.
+func same_point(a: &list<byte>, b: &list<byte>) bool {
+    size := a.len() / 3
+    az   := a.slice(2 * size, 3 * size)
+    bz   := b.slice(2 * size, 3 * size)
+    if is_zero(&az) || is_zero(&bz) { return false }
+    az2 := field_mul(&az, &az)
+    bz2 := field_mul(&bz, &bz)
+    ax  := a.slice(0, size.clone())
+    bx  := b.slice(0, size.clone())
+    if field_mul(&ax, &bz2) != field_mul(&bx, &az2) { return false }
+    az3 := field_mul(&az2, &az)
+    bz3 := field_mul(&bz2, &bz)
+    ay  := a.slice(size.clone(), 2 * size)
+    by  := b.slice(size.clone(), 2 * size)
+    return field_mul(&ay, &bz3) == field_mul(&by, &az3)
+}
+
+# Whether a big-endian number of the modulus' size is below it.
+func below(m: &modular::Modulus, a: &list<byte>) bool {
+    n := modular::to_bytes(&m.limbs, m.size.clone())
+    for i := 0; i < a.len() && i < n.len(); i = i + 1 {
+        x := bits::byte_to_int(a[i.clone()].clone())
+        y := bits::byte_to_int(n[i.clone()].clone())
+        if x != y { return x < y }
+    }
+    return false
+}
+
+# Whether it is one of 1 to the modulus less one, as both parts of a signature have to be.
+func in_range(m: &modular::Modulus, a: &list<byte>) bool {
+    for b in a.clone() {
+        if b != 0x00 { return below(m, a) }
+    }
+    return false
+}

@@ -1,8 +1,11 @@
-# ECDSA signing over NIST P-256 (FIPS 186-4, RFC 6979) in straight-line fixed-size arithmetic.
+# ECDSA signing (FIPS 186-4, RFC 6979) and key agreement (SP 800-56A) over NIST P-256 in straight-line fixed-size arithmetic.
 #
 # Numbers modulo the field prime p, and modulo the group order n, are ten 26-bit limbs in Montgomery
 # form with R = 2^260, and always below twice the modulus. Column sums stay below 2^58, so Pleb never
 # switches to big integers.
+#
+# On Linux x86-64, points are multiplied by s2n-bignum, whose machine code is formally proved (see
+# hardening/AUDIT.md), and base_table() has nothing to do.
 #
 # This code has had no outside audit. It signs and derives public keys; it does not verify signatures.
 #
@@ -10,7 +13,10 @@
 # which happens about once in four billion signatures and says nothing about the nonce used.
 
 import std/crypto/hmac
+import std/encoding/hex
 import std/math/bits
+
+import host/s2n
 
 type Num = (int, int, int, int, int, int, int, int, int, int)
 type Point = (Num, Num, Num)
@@ -514,7 +520,9 @@ func add_points(p: Point, q: Point) Point {
 # Returns every multiple of the base point that base_times() needs: for each of the 64 hexadecimal digits of
 # a scalar, lowest first, the points for digit values 0 to 15, as 30 limbs each. It takes as long to make as
 # a dozen signatures, so make it once.
-func base_table() list<int> {
+func base_table() list<int> { return if s2n::s2n_ready() { [] } else { plain_table() } }
+
+func plain_table() list<int> {
     out: list<int>
     zero := (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     step := base()
@@ -607,6 +615,13 @@ func look_up(table: &list<int>, row: int, digit: int) Point {
 
 # Multiplies the base point by a scalar, with the same steps whatever the scalar.
 func base_times(table: &list<int>, k: Num) Point {
+    # base_table() is empty where s2n-bignum does this.
+    if table.len() > 0 { return table_times(table, k) }
+    made := plain_table()
+    return table_times(&made, k)
+}
+
+func table_times(table: &list<int>, k: Num) Point {
     digits: list<int>
     for raw in to_bytes(k) {
         b := bits::byte_to_int(raw)
@@ -676,16 +691,122 @@ func read_scalar(data: &list<byte>) (Num, err) {
     return k, noerr
 }
 
+# Numbers modulo p for s2n-bignum, little-endian: R^2, then x R, y R and R for the base point, where R is 2^256.
+func montgomery() list<byte> {
+    all, problem := hex::decode("0300000000000000fffffffffbfffffffefffffffffffffffdffffff04000000" +
+            "3c14a918d430e77901b6ed5ffc95ba75102562772b73fb79c65537a5765f9018" +
+            "0a5695ce5753f2dd5ce419bae4b84a8b25f321dd8886e8d2855d882518ff7185" +
+            "010000000000000000000000fffffffffffffffffffffffffeffffff00000000")
+    if problem != noerr { return [] }
+    return all
+}
+
+func reversed(data: &list<byte>) list<byte> {
+    out: list<byte>
+    for i := data.len() - 1; i >= 0; i = i - 1 { out.push(data[i.clone()].clone()) }
+    return out
+}
+
+# The x and y of k times a point, 32 bytes each, by s2n-bignum. The point is x and y as well, on the curve, or empty for
+# the base point. k is in 1..n-1.
+func proven_times(k: Num, point: &list<byte>) list<byte> {
+    known := montgomery()
+    p     := known.slice(32, 128)
+    if point.len() == 64 {
+        square := known.slice(0, 32)
+        x      := point.slice(0, 32)
+        y      := point.slice(32, 64)
+        x = reversed(&x)
+        y = reversed(&y)
+        p = s2n::p256_mul(&x, &square) + s2n::p256_mul(&y, &square) + known.slice(96, 128)
+    }
+    big    := to_bytes(k)
+    scalar := reversed(&big)
+    q      := s2n::p256_times(&scalar, &p)
+    # x = X / Z^2 and y = Y / Z^3. A multiplication by one leaves Montgomery form.
+    x  := q.slice(0, 32)
+    y  := q.slice(32, 64)
+    z  := q.slice(64, 96)
+    z1 := s2n::p256_invert(&z)
+    z2 := s2n::p256_mul(&z1, &z1)
+    z3 := s2n::p256_mul(&z2, &z1)
+    x = s2n::p256_mul(&x, &z2)
+    y = s2n::p256_mul(&y, &z3)
+    one: list<byte> = [0x01]
+    for one.len() < 32 { one.push(0x00) }
+    x = s2n::p256_mul(&x, &one)
+    y = s2n::p256_mul(&y, &one)
+    return reversed(&x) + reversed(&y)
+}
+
+# The x and y of k times the base point, 32 bytes each. table is what base_table() returns.
+func base_coordinates(table: &list<int>, k: Num) list<byte> {
+    base: list<byte>
+    if s2n::s2n_ready() { return proven_times(k, &base) }
+    return coordinates(base_times(table, k))
+}
+
+# The x and y of a point, 32 bytes each.
+func coordinates(q: Point) list<byte> {
+    zi := invert_p(q.2.clone())
+    x  := to_bytes(leave_p(mul_p(q.0.clone(), zi.clone())))
+    return x + to_bytes(leave_p(mul_p(q.1.clone(), zi)))
+}
+
 # Returns the public key as 0x04, x, y. table is what base_table() returns, here and in sign().
 func public_key(table: &list<int>, key: &list<byte>) (list<byte>, err) {
     k, problem := read_scalar(key)
     if problem != noerr { return [], problem }
-    q  := base_times(table, k)
-    zi := invert_p(q.2.clone())
-    x  := to_bytes(leave_p(mul_p(q.0.clone(), zi.clone())))
-    y  := to_bytes(leave_p(mul_p(q.1.clone(), zi)))
     head: list<byte> = [0x04]
-    return head + x + y, noerr
+    return head + base_coordinates(table, k), noerr
+}
+
+# Returns what our private key and a peer's public one, 0x04, x, y, have in common: 32 bytes.
+func shared(key: &list<byte>, peer: &list<byte>) (list<byte>, err) {
+    k, problem := read_scalar(key)
+    if problem != noerr { return [], problem }
+    unusable := error("p256: the peer's key is not usable")
+    if peer.len() != 65 || peer[0] != 0x04 { return [], unusable }
+    xb := peer.slice(1, 33)
+    yb := peer.slice(33, 65)
+    x  := from_bytes(&xb)
+    y  := from_bytes(&yb)
+    if reaches_p(x.clone()) == 1 || reaches_p(y.clone()) == 1 { return [], unusable }
+    p := (enter_p(x), enter_p(y), base().2.clone())
+    # The point has to be on the curve: y^2 = x^3 - 3 x + b.
+    x3   := mul_p(mul_p(p.0.clone(), p.0.clone()), p.0.clone())
+    left := add_p(mul_p(p.1.clone(), p.1.clone()), add_p(add_p(p.0.clone(), p.0.clone()),
+            p.0.clone()))
+    right := add_p(x3, curve_b())
+    if to_bytes(leave_p(left)) != to_bytes(leave_p(right)) { return [], unusable }
+    if s2n::s2n_ready() {
+        point := peer.slice(1, 65)
+        return proven_times(k, &point).slice(0, 32), noerr
+    }
+    return coordinates(plain_times(k, p)).slice(0, 32), noerr
+}
+
+# k times a point.
+func plain_times(k: Num, p: Point) Point {
+    zero := (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    none := (zero.clone(), p.2.clone(), zero)
+    row: list<int>
+    q := none.clone()
+    for j := 0; j < 16; j = j + 1 {
+        for f in [q.0.clone(), q.1.clone(), q.2.clone()] {
+            for limb in [f.0, f.1, f.2, f.3, f.4, f.5, f.6, f.7, f.8, f.9] { row.push(limb) }
+        }
+        q = add_points(q, p.clone())
+    }
+    r := none
+    for raw in to_bytes(k) {
+        b := bits::byte_to_int(raw)
+        for digit in [bits::shr(b.clone(), 4), bits::bit_and(b.clone(), 15)] {
+            for n := 0; n < 4; n = n + 1 { r = add_points(r.clone(), r.clone()) }
+            r = add_points(r.clone(), look_up(&row, 0, digit))
+        }
+    }
+    return r
 }
 
 # Encodes a positive number as a DER INTEGER.
@@ -701,6 +822,25 @@ func der_integer(data: list<byte>) list<byte> {
 
 # hmac::sum_sha256 over a value that nobody needs afterwards.
 func mac(key: &list<byte>, data: list<byte>) list<byte> { return hmac::sum_sha256(key, &data) }
+
+# 1 / k modulo n in Montgomery form, for a secret k and 32 bytes that nobody else can know.
+#
+# The routine of s2n-bignum is written to take the same time for every number, but that is not proved. So it gets k b
+# and not k, where b comes from those bytes: 1 / k = b (1 / (k b)).
+func inverse_of_secret(k: Num, blind: list<byte>) Num {
+    b, problem := read_scalar(&blind)
+    if problem != noerr || !s2n::s2n_ready() { return invert_n(enter_n(k)) }
+    bm     := enter_n(b)
+    hidden := to_bytes(leave_n(mul_n(enter_n(k), bm.clone())))
+    order: list<byte> = [0x51, 0x25, 0x63, 0xfc, 0xc2, 0xca, 0xb9, 0xf3, 0x84, 0x9e, 0x17, 0xa7,
+            0xad, 0xfa, 0xe6, 0xbc,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff,
+            0xff, 0xff]
+    low     := reversed(&hidden)
+    inverse := s2n::mod_invert(&low, &order)
+    inverse = reversed(&inverse)
+    return mul_n(enter_n(from_bytes(&inverse)), bm)
+}
 
 # Signs a 32-byte digest and returns the DER signature. The nonce comes from the key and the digest, as
 # in RFC 6979, so a weak random source can't leak the key.
@@ -720,17 +860,16 @@ func sign(table: &list<int>, key: &list<byte>, digest: &list<byte>) (list<byte>,
     one: list<byte> = [0x01]
     k = mac(&k, v.clone() + zero.clone() + seed.clone())
     v = mac(&k, v)
-    k = mac(&k, v.clone() + one + seed)
+    k = mac(&k, v.clone() + one.clone() + seed)
     v = mac(&k, v)
     for {
         v = mac(&k, v)
         nonce, range_err := read_scalar(&v)
         if range_err == noerr {
-            q := base_times(table, nonce.clone())
-            x := leave_p(mul_p(q.0.clone(), invert_p(q.2.clone())))
-            r := below_n(x)
+            q := base_coordinates(table, nonce.clone()).slice(0, 32)
+            r := below_n(from_bytes(&q))
             m := add_n(enter_n(e.clone()), mul_n(enter_n(r.clone()), enter_n(d.clone())))
-            s := leave_n(mul_n(invert_n(enter_n(nonce)), m))
+            s := leave_n(mul_n(inverse_of_secret(nonce, mac(&k, v.clone() + one.clone())), m))
             if !all_zero(r.clone()) && !all_zero(s.clone()) {
                 body := der_integer(to_bytes(r)) + der_integer(to_bytes(s))
                 head: list<byte> = [0x30, bits::low_byte(body.len())]

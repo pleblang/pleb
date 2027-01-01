@@ -20,8 +20,10 @@ import parser
 import pe
 import relocate
 import runtime_source
+import s2n_bignum
 import signatures
 import standard_source
+import x86
 
 import runtime/raw
 
@@ -638,6 +640,35 @@ func remap_blocks(
             nfixups.push((fkind, foff, ftarget))
         }
         out.push((bname, bbytes, nfixups))
+    }
+    return out
+}
+
+# The routines of s2n-bignum that blocks call, each a block of its own.
+func proven_blocks(blocks: &list<Block>) list<Block> {
+    seen: map<str, int>
+    out: list<Block>
+    for block in blocks.clone() {
+        for fixup in block.2 {
+            target := fixup.2.clone()
+            if !target.starts_with("rt.s2n_") || seen.get(target.clone()).is_some { continue }
+            seen.put(target.clone(), 1)
+            bytes: list<byte>
+            high := -1
+            for line in s2n_bignum::code(target.slice(3, target.len())) {
+                for digit in line.bytes() {
+                    d := raw::byte_val(digit)
+                    d = if d >= 97 { d - 87 } else { d - 48 }
+                    if high < 0 {
+                        high = d
+                    } else {
+                        bytes.push(x86::octet(high * 16 + d))
+                        high = -1
+                    }
+                }
+            }
+            out.push((target, bytes, []))
+        }
     }
     return out
 }
@@ -1390,6 +1421,7 @@ func program_split_for_target_with_opts(
             prefix_blocks.push(emit_a64::string_block("s" + index.to_str(), text))
         }
     } else {
+        for b in proven_blocks(&prefix_blocks) { prefix_blocks.push(b) }
         for b in emit::runtime_tail_blocks_for_os(runtime.clone(), os) { prefix_blocks.push(b) }
         for text, index in strings.clone() {
             prefix_blocks.push(emit::string_block("s" + index.to_str(), text))

@@ -1,0 +1,331 @@
+# Arithmetic modulo a large odd number, for keys of 2048 to 4096 bits and curves of 256 and 384.
+#
+# Numbers go in and out as big-endian bytes. Inside they are limbs of 26 bits, the lowest first, in Montgomery form
+# with R = 2^(26 k) for k limbs. A column of a product adds up at most 2 k products of 52 bits, which stays below 2^63
+# for all sizes here, so Pleb never switches to big integers.
+#
+# power() takes the same steps whatever the base and the exponent are: only their sizes show. No branch and no list
+# index depends on their bits.
+
+import std/math/bits
+
+import host/s2n
+
+# A modulus, made ready. limbs is the modulus, low is -1 / modulus modulo 2^26, and square is R^2 modulo it.
+struct Modulus {
+    size:   int,
+    limbs:  list<int>,
+    low:    int,
+    square: list<int>,
+}
+
+func low26() int { return 67108863 }
+
+# How many limbs hold this many bytes, with at least two bits to spare.
+func limb_count(size: int) int { return (size * 8 + 2 + 25) / 26 }
+
+func no_modulus() Modulus { return Modulus{size: 0, limbs: [], low: 0, square: []} }
+
+# Reads big-endian bytes as k limbs. What does not fit is left out, so the caller sees to the size.
+func from_bytes(data: &list<byte>, k: int) list<int> {
+    out: list<int>
+    acc   := 0
+    count := 0
+    for i := data.len() - 1; i >= 0; i = i - 1 {
+        acc = acc + bits::shl(bits::byte_to_int(data[i.clone()].clone()), count.clone())
+        count = count + 8
+        if count >= 26 {
+            out.push(bits::bit_and(acc.clone(), low26()))
+            acc = bits::shr(acc, 26)
+            count = count - 26
+        }
+    }
+    out.push(acc)
+    for out.len() < k { out.push(0) }
+    return out.slice(0, k)
+}
+
+# Writes limbs that are fully carried as size big-endian bytes.
+func to_bytes(a: &list<int>, size: int) list<byte> {
+    little: list<byte>
+    acc   := 0
+    count := 0
+    for limb in a.clone() {
+        acc = acc + bits::shl(limb, count.clone())
+        count = count + 26
+        for count >= 8 {
+            little.push(bits::low_byte(acc.clone()))
+            acc = bits::shr(acc, 8)
+            count = count - 8
+        }
+    }
+    little.push(bits::low_byte(acc))
+    out: list<byte>
+    for i := size - 1; i >= 0; i = i - 1 { out.push(if i < little.len() { little[i.clone()].clone() } else { 0x00 }) }
+    return out
+}
+
+# Returns a less the modulus if it is not below it, and a otherwise, in the same steps. a is below twice the modulus.
+func fit(a: list<int>, n: &list<int>) list<int> {
+    less: list<int>
+    borrow := 0
+    for i := 0; i < n.len(); i = i + 1 {
+        v := a[i.clone()] - n[i.clone()] - borrow
+        borrow = bits::bit_and(bits::shr(v.clone(), 62), 1)
+        less.push(bits::bit_and(v, low26()))
+    }
+    # All ones if nothing was borrowed at the end.
+    take := borrow - 1
+    out: list<int>
+    for i := 0; i < n.len(); i = i + 1 { out.push(bits::bit_xor(a[i.clone()].clone(), bits::bit_and(take.clone(), bits::bit_xor(a[i.clone()].clone(), less[i.clone()].clone())))) }
+    return out
+}
+
+# a * b / R modulo the modulus. Both are below it, and so is the result.
+#
+# This goes column by column, as adding to a plain number is much faster than changing a list.
+func mul(m: &Modulus, a: &list<int>, b: &list<int>) list<int> {
+    k     := m.limbs.len()
+    first := m.limbs[0].clone()
+    # Multiples of the modulus that make the lower half zero.
+    y: list<int>
+    sum := 0
+    for i := 0; i < k; i = i + 1 {
+        for j := 0; j < i; j = j + 1 { sum = sum + a[j.clone()] * b[i - j] + y[j.clone()] * m.limbs[i - j] }
+        sum = sum + a[i.clone()] * b[0]
+        v := bits::bit_and(bits::bit_and(sum.clone(), low26()) * m.low, low26())
+        sum = bits::shr(sum + v * first, 26)
+        y.push(v)
+    }
+    out: list<int>
+    for i := k.clone(); i < 2 * k; i = i + 1 {
+        for j := i - k + 1; j < k; j = j + 1 { sum = sum + a[j.clone()] * b[i - j] + y[j.clone()] * m.limbs[i - j] }
+        out.push(bits::bit_and(sum.clone(), low26()))
+        sum = bits::shr(sum, 26)
+    }
+    return fit(out, &m.limbs)
+}
+
+func add(m: &Modulus, a: &list<int>, b: &list<int>) list<int> {
+    out: list<int>
+    carry := 0
+    for i := 0; i < m.limbs.len(); i = i + 1 {
+        v := a[i.clone()] + b[i.clone()] + carry
+        carry = bits::shr(v.clone(), 26)
+        out.push(bits::bit_and(v, low26()))
+    }
+    return fit(out, &m.limbs)
+}
+
+func sub(m: &Modulus, a: &list<int>, b: &list<int>) list<int> {
+    out: list<int>
+    borrow := 0
+    for i := 0; i < m.limbs.len(); i = i + 1 {
+        v := a[i.clone()] + m.limbs[i.clone()] - b[i.clone()] + borrow
+        # This carries downwards as well as upwards.
+        borrow = bits::shr(v + 67108864, 26) - 1
+        out.push(bits::bit_and(v, low26()))
+    }
+    return fit(out, &m.limbs)
+}
+
+# Makes a modulus ready, which has to be odd.
+func new(n: &list<byte>) (Modulus, err) {
+    if n.len() < 16 || n.len() > 512 { return no_modulus(), error("modular: want a modulus of 16 to 512 bytes") }
+    if n[0] == 0x00 || bits::byte_to_int(n[n.len() - 1].clone()) % 2 == 0 {
+        return no_modulus(), error("modular: want an odd modulus without zeros in front")
+    }
+    k     := limb_count(n.len())
+    limbs := from_bytes(n, k.clone())
+    # Each round doubles the bits of 1 / modulus that are right.
+    inverse := 1
+    for i := 0; i < 5; i = i + 1 { inverse = bits::bit_and(inverse * bits::bit_and(2 + 67108864 * 67108864 - limbs[0] * inverse, low26()), low26()) }
+    m := Modulus{size: n.len(), limbs: limbs, low: bits::bit_and(67108864 - inverse, low26()),
+            square: []}
+    # R from a power of two that is below the modulus, by doubling.
+    v: list<int>
+    at := 8 * n.len() - 8
+    for i := 0; i < k; i = i + 1 { v.push(if i == at / 26 { bits::shl(1, at % 26) } else { 0 }) }
+    for i := at.clone(); i < 26 * k; i = i + 1 { v = add(&m, &v, &v) }
+    # Then R * 2^e for e up to 26 k: mul() of such a number with itself doubles e, and add() makes it one more.
+    e := 26 * k
+    for i := 13; i >= 0; i = i - 1 {
+        v = mul(&m, &v, &v)
+        if bits::bit_and(bits::shr(e.clone(), i.clone()), 1) == 1 { v = add(&m, &v, &v) }
+    }
+    m.square = v
+    return m, noerr
+}
+
+# Takes a number below the modulus into Montgomery form, and out of it.
+func enter(m: &Modulus, a: &list<int>) list<int> { return mul(m, a, &m.square) }
+func leave(m: &Modulus, a: &list<int>) list<int> {
+    one: list<int> = [1]
+    for one.len() < m.limbs.len() { one.push(0) }
+    return mul(m, a, &one)
+}
+
+# Returns data, of any size, modulo the modulus, in Montgomery form.
+func reduced(m: &Modulus, data: &list<byte>) list<int> {
+    k := m.limbs.len()
+    # In pieces that are below the modulus whatever is in them, the highest first.
+    step := m.size - 1
+    out: list<int>
+    for out.len() < k { out.push(0) }
+    power: list<byte> = [0x01]
+    for power.len() < step + 1 { power.push(0x00) }
+    raised := from_bytes(&power, k.clone())
+    shift  := enter(m, &raised)
+    from   := 0
+    size   := if step == 0 { 0 } else { data.len() % step }
+    if size == 0 { size = step.clone() }
+    for from < data.len() {
+        piece := data.slice(from.clone(), from + size)
+        limbs := from_bytes(&piece, k.clone())
+        value := enter(m, &limbs)
+        out = mul(m, &out, &shift)
+        out = add(m, &out, &value)
+        from = from + size
+        size = step.clone()
+    }
+    return out
+}
+
+# Raises a number in Montgomery form to an exponent of big-endian bytes, four bits at a time. Every entry of the table
+# is looked at each time, so that nothing shows which one was wanted.
+func raise(m: &Modulus, base: &list<int>, exponent: &list<byte>) list<int> {
+    k := m.limbs.len()
+    one: list<int> = [1]
+    for one.len() < k { one.push(0) }
+    table: list<list<int>>
+    table.push(enter(m, &one))
+    last := table[0].clone()
+    for i := 1; i < 16; i = i + 1 {
+        last = mul(m, &last, base)
+        table.push(last.clone())
+    }
+    out := table[0].clone()
+    for raw in exponent.clone() {
+        b := bits::byte_to_int(raw)
+        for digit in [bits::shr(b.clone(), 4), bits::bit_and(b, 15)] {
+            for n := 0; n < 4; n = n + 1 { out = mul(m, &out, &out) }
+            picked: list<int>
+            for picked.len() < k { picked.push(0) }
+            for i := 0; i < 16; i = i + 1 {
+                # All ones for the wanted entry, and zero for the others.
+                take := bits::shr(bits::bit_xor(i.clone(), digit.clone()) - 1, 62)
+                take = 0 - bits::bit_and(take, 1)
+                for j := 0; j < k; j = j + 1 { picked[j.clone()] = bits::bit_or(picked[j.clone()].clone(), bits::bit_and(take.clone(), table[i.clone()][j.clone()].clone())) }
+            }
+            out = mul(m, &out, &picked)
+        }
+    }
+    return out
+}
+
+# Returns data ^ exponent modulo the modulus, as big-endian bytes of the modulus' size. data can have any size.
+#
+# On Linux x86-64, where the exponent has the size of the modulus, a multiple of 8, s2n-bignum does this, whose machine
+# code is formally proved (see hardening/AUDIT.md).
+func power(m: &Modulus, data: &list<byte>, exponent: &list<byte>) list<byte> {
+    if !proven_size(m) || exponent.len() != m.size { return plain_power(m, data, exponent) }
+    base := little(m, data)
+    e    := reversed(exponent)
+    n    := little_modulus(m)
+    out  := s2n::mod_power(&base, &e, &n)
+    return reversed(&out)
+}
+
+# The same for an exponent that everybody may know: how long it takes depends on the exponent.
+func power_public(m: &Modulus, data: &list<byte>, exponent: &list<byte>) list<byte> {
+    top := 0
+    for top < exponent.len() && exponent[top.clone()] == 0x00 { top = top + 1 }
+    if !proven_size(m) || top == exponent.len() { return plain_power(m, data, exponent) }
+    n      := little_modulus(m)
+    square := s2n::mont_square(&n)
+    base   := little(m, data)
+    base = s2n::mont_mul(&base, &square, &n)
+    out: list<byte>
+    for i := top; i < exponent.len(); i = i + 1 {
+        b := bits::byte_to_int(exponent[i.clone()].clone())
+        for bit := 7; bit >= 0; bit = bit - 1 {
+            set := bits::bit_and(bits::shr(b.clone(), bit.clone()), 1) == 1
+            if out.len() > 0 {
+                out = s2n::mont_mul(&out, &out, &n)
+                if set { out = s2n::mont_mul(&out, &base, &n) }
+            } else if set {
+                out = base.clone()
+            }
+        }
+    }
+    one: list<byte> = [0x01]
+    for one.len() < m.size { one.push(0x00) }
+    out = s2n::mont_mul(&out, &one, &n)
+    return reversed(&out)
+}
+
+func proven_size(m: &Modulus) bool { return s2n::s2n_ready() && m.size > 0 && m.size <= 512 && m.size % 8 == 0 }
+
+func reversed(data: &list<byte>) list<byte> {
+    out: list<byte>
+    for i := data.len() - 1; i >= 0; i = i - 1 { out.push(data[i.clone()].clone()) }
+    return out
+}
+
+func little_modulus(m: &Modulus) list<byte> {
+    n := to_bytes(&m.limbs, m.size.clone())
+    return reversed(&n)
+}
+
+# data as a number of the modulus' size that is the same modulo it, little-endian.
+func little(m: &Modulus, data: &list<byte>) list<byte> {
+    if data.len() == m.size { return reversed(data) }
+    base  := reduced(m, data)
+    plain := leave(m, &base)
+    out   := to_bytes(&plain, m.size.clone())
+    return reversed(&out)
+}
+
+func plain_power(m: &Modulus, data: &list<byte>, exponent: &list<byte>) list<byte> {
+    base   := reduced(m, data)
+    out    := raise(m, &base, exponent)
+    result := leave(m, &out)
+    return to_bytes(&result, m.size.clone())
+}
+
+# Returns the number below p q that is x modulo p and y modulo q (RFC 8017 section 5.1.2): y + q ((x - y) inverse
+# modulo p), where inverse is 1 / q modulo p. p and q have the same size, and the highest bit of both is set.
+func join(
+    p:       &Modulus,
+    q:       &Modulus,
+    x:       &list<byte>,
+    y:       &list<byte>,
+    inverse: &list<byte>
+) list<byte> {
+    k  := p.limbs.len()
+    xl := from_bytes(x, k.clone())
+    yl := from_bytes(y, k.clone())
+    il := from_bytes(inverse, k.clone())
+    # y is below q, which is less than twice p.
+    small := fit(yl.clone(), &p.limbs)
+    apart := sub(p, &xl, &small)
+    ready := enter(p, &il)
+    h     := mul(p, &apart, &ready)
+    out: list<int>
+    sum := 0
+    for i := 0; i < 2 * k; i = i + 1 {
+        if i < k { sum = sum + yl[i.clone()] }
+        for j := if i < k { 0 } else { i - k + 1 }; j < k && j <= i; j = j + 1 { sum = sum + h[j.clone()] * q.limbs[i - j] }
+        out.push(bits::bit_and(sum.clone(), low26()))
+        sum = bits::shr(sum, 26)
+    }
+    return to_bytes(&out, 2 * p.size)
+}
+
+law limbs_have_room_for_twice_the_modulus {
+    26 * limb_count(32) >= 32 * 8 + 1 && 26 * limb_count(48) >= 48 * 8 + 1 &&
+            26 * limb_count(128) >= 128 * 8 + 1 && 26 * limb_count(512) >= 512 * 8 + 1
+}
+proof {
+    done
+}

@@ -124,3 +124,45 @@ func emit_patched_elf(
 ) err {
     return error("emit_patched_elf unavailable in stage0")
 }
+# Routines of s2n-bignum, whose machine code is formally proved (compiler/s2n_bignum.pleb). Arguments are addresses
+# of little-endian numbers. Only Linux on x86-64 has them; elsewhere a call does nothing.
+# 0 if point is one and 1 if not.
+func s2n_edwards_decode(out: int, point: int) int { return 1 }
+func s2n_x25519(out: int, scalar: int, point: int) {
+}
+func s2n_edwards_times(out: int, scalar: int, point: int, base_scalar: int) {
+}
+func s2n_edwards_encode(out: int, point: int) {
+}
+func s2n_n25519_mod(out: int, words: int, a: int) {
+}
+func s2n_n25519_madd(out: int, a: int, b: int, c: int) {
+}
+func s2n_p256_times(out: int, scalar: int, point: int) {
+}
+func s2n_p256_add(out: int, p: int, q: int) {
+}
+func s2n_p256_double(out: int, p: int) {
+}
+func s2n_p256_mul(out: int, a: int, b: int) {
+}
+func s2n_p256_invert(out: int, a: int) {
+}
+func s2n_p384_times(out: int, scalar: int, point: int) {
+}
+func s2n_p384_add(out: int, p: int, q: int) {
+}
+func s2n_p384_double(out: int, p: int) {
+}
+func s2n_p384_mul(out: int, a: int, b: int) {
+}
+func s2n_p384_invert(out: int, a: int) {
+}
+func s2n_mod_invert(words: int, out: int, a: int, modulus: int, room: int) {
+}
+func s2n_mod_power(words: int, out: int, a: int, exponent: int, modulus: int, room: int) {
+}
+func s2n_mont_mul(words: int, out: int, a: int, b: int, modulus: int) {
+}
+func s2n_mont_square(words: int, out: int, modulus: int, room: int) {
+}
