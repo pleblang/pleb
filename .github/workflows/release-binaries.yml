@@ -173,10 +173,42 @@ jobs:
           }
           pwsh -NoProfile -File scripts/check-windows-native.ps1 -Compiler $exe
 
+  verify-macos:
+    name: Verify pleb (macOS ARM64)
+    needs: build
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pleb-macos-aarch64
+          path: ${{ runner.temp }}/mac-artifact
+
+      - name: Extract and verify pleb natively on macOS ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/mac-bin"
+          mkdir -p "$dest"
+          tar -xzf "$RUNNER_TEMP/mac-artifact/pleb-macos-aarch64.tar.gz" -C "$dest"
+          bin="$dest/pleb"
+          chmod +x "$bin"
+          codesign -v "$bin"
+          ver="$("$bin" --version)"
+          printf '%s\n' "$ver"
+          if [[ -n "$PLEB_RELEASE_NAME" ]]; then
+            grep -Fx "pleb $PLEB_RELEASE_NAME" <<< "$ver"
+          fi
+          scripts/check-macos-native.sh "$bin"
+
   publish:
     name: Publish GitHub Release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [build, verify-windows]
+    needs: [build, verify-windows, verify-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

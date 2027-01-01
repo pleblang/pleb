@@ -27,6 +27,14 @@ func errno_text(code: int) str {
     if code == 27 { return "File too large" }
     if code == 28 { return "No space left on device" }
     if code == 30 { return "Read-only file system" }
+    if code == 32 { return "Broken pipe" }
+    if code == 35 { return "Resource temporarily unavailable" }
+    if code == 36 { return "Operation now in progress" }
+    if code == 48 { return "Address already in use" }
+    if code == 49 { return "Can't assign requested address" }
+    if code == 54 { return "Connection reset by peer" }
+    if code == 60 { return "Operation timed out" }
+    if code == 61 { return "Connection refused" }
     if code == 62 { return "Too many levels of symbolic links" }
     if code == 63 { return "File name too long" }
     if code == 69 { return "Disk quota exceeded" }
@@ -58,6 +66,43 @@ func macos_err_now() int {
 func load_u16_le(address: int, offset: int) int {
     return raw::load_byte(address.clone(), offset.clone()) +
             256 * raw::load_byte(address, offset + 1)
+}
+
+func store_u16_le(ptr: int, off: int, val: int) {
+    raw::store_byte(ptr.clone(), off.clone(), raw::bit_and(val.clone(), 255))
+    raw::store_byte(ptr, off + 1, raw::bit_and(raw::bit_shr(val, 8), 255))
+}
+
+func store_u32_le(ptr: int, off: int, val: int) {
+    for i := 0; i < 4; i = i + 1 {
+        raw::store_byte(ptr.clone(), off.clone() + i.clone(),
+                raw::bit_and(raw::bit_shr(val.clone(), 8 * i), 255))
+    }
+}
+
+func load_u32_le(ptr: int, off: int) int {
+    acc := 0
+    for i := 0; i < 4; i = i + 1 {
+        b := raw::load_byte(ptr.clone(), off.clone() + i.clone())
+        acc = raw::bit_or(acc, raw::bit_shl(b, 8 * i))
+    }
+    return acc
+}
+
+func store_u64_le(ptr: int, off: int, val: int) {
+    for i := 0; i < 8; i = i + 1 {
+        raw::store_byte(ptr.clone(), off.clone() + i.clone(),
+                raw::bit_and(raw::bit_shr(val.clone(), 8 * i), 255))
+    }
+}
+
+func load_u64_le(ptr: int, off: int) int {
+    acc := 0
+    for i := 0; i < 8; i = i + 1 {
+        b := raw::load_byte(ptr.clone(), off.clone() + i.clone())
+        acc = raw::bit_or(acc, raw::bit_shl(b, 8 * i))
+    }
+    return acc
 }
 
 func macos_open(path: int, flags: int, mode: int) int {
@@ -1052,15 +1097,62 @@ func fd_open(
     mode_tag:  int,
     mode:      int
 ) (int, int, int, int) {
-    return tag_int, -1, tag_err, message("host/os::fd_open unsupported on macos")
+    if flags_tag == tag_big || mode_tag == tag_big {
+        return tag_int, -1, tag_err, message("invalid open flags or mode")
+    }
+    name := cstr(path.clone())
+    if name == 0 { return tag_int, -1, tag_err, message("file name contained an unexpected NUL byte") }
+    # O_RDONLY=0, O_WRONLY=1, O_RDWR=2, O_APPEND=8, O_CREAT=512, O_TRUNC=1024, O_EXCL=2048,
+    # O_CLOEXEC=16777216 (0x01000000).
+    access   := raw::bit_and(flags.clone(), 3)
+    os_flags := 16777216
+    if access == 2 {
+        os_flags = os_flags + 1
+    } else if access == 3 {
+        os_flags = os_flags + 2
+    }
+    if raw::bit_and(flags.clone(), 4) != 0 { os_flags = os_flags + 512 }
+    if raw::bit_and(flags.clone(), 8) != 0 { os_flags = os_flags + 1024 }
+    if raw::bit_and(flags.clone(), 16) != 0 { os_flags = os_flags + 8 }
+    if raw::bit_and(flags, 32) != 0 { os_flags = os_flags + 2048 }
+    fd := macos_open(name.clone(), os_flags, mode)
+    free_cstr(name, path)
+    if fd < 0 { return tag_int, -1, tag_err, macos_err_now() }
+    return tag_int, fd, tag_err, 0
 }
 
 func fd_read(fd_tag: int, fd: int, max_tag: int, max_len: int) (int, int, int, int) {
-    return tag_list, new_list(0), tag_err, message("host/os::fd_read unsupported on macos")
+    if fd_tag == tag_big || max_tag == tag_big || max_len < 0 {
+        return tag_list, new_byte_list(0), tag_err, message("invalid read length")
+    }
+    want := max_len
+    if want == 0 { return tag_list, new_byte_list(0), tag_err, 0 }
+    if want > 1048576 { want = 1048576 }
+    buf   := raw::alloc(want.clone() + 1)
+    count := macos_read(fd, buf.clone(), want.clone())
+    if count < 0 {
+        problem := macos_err_now()
+        raw::free(buf, want + 1)
+        return tag_list, new_byte_list(0), tag_err, problem
+    }
+    out := byte_list_from_raw(buf.clone(), count)
+    raw::free(buf, want + 1)
+    return tag_list, out, tag_err, 0
 }
 
 func fd_write(fd_tag: int, fd: int, data_tag: int, data: int) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/os::fd_write unsupported on macos")
+    if fd_tag == tag_big { return tag_int, 0, tag_err, message("invalid file descriptor") }
+    buf, length, owned := bytes_ptr_or_buf(data)
+    if length == 0 {
+        if owned == 1 { raw::free(buf, 1) }
+        return tag_int, 0, tag_err, 0
+    }
+    count   := macos_write(fd, buf.clone(), length.clone())
+    problem := 0
+    if count < 0 { problem = macos_err_now() }
+    if owned == 1 { raw::free(buf, length + 1) }
+    if problem != 0 { return tag_int, 0, tag_err, problem }
+    return tag_int, count, tag_err, 0
 }
 
 func fd_seek(
@@ -1071,31 +1163,243 @@ func fd_seek(
     wh_tag:  int,
     whence:  int
 ) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/os::fd_seek unsupported on macos")
+    if fd_tag == tag_big || off_tag == tag_big || wh_tag == tag_big || whence < 0 || whence > 2 {
+        return tag_int, 0, tag_err, message("invalid seek arguments")
+    }
+    pos := raw::ext("_lseek", fd, off, whence)
+    if pos < 0 { return tag_int, 0, tag_err, macos_err_now() }
+    return tag_int, pos, tag_err, 0
 }
 
 func fd_close(fd_tag: int, fd: int) (int, int) {
-    return tag_err, message("host/os::fd_close unsupported on macos")
+    if fd_tag == tag_big || fd < 0 { return tag_err, message("invalid file descriptor") }
+    res := raw::ext("_close", fd)
+    if res != 0 { return tag_err, macos_err_now() }
+    return tag_err, 0
 }
 
 func fd_stat_size(fd_tag: int, fd: int) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/os::fd_stat_size unsupported on macos")
+    if fd_tag == tag_big || fd < 0 { return tag_int, 0, tag_err, message("invalid file descriptor") }
+    st  := raw::alloc(144)
+    res := raw::ext("_fstat", fd, st.clone())
+    # Darwin 64-bit struct stat: st_size i64 at offset +96.
+    sz      := raw::load(st.clone(), 96)
+    problem := if res != 0 { macos_err_now() } else { 0 }
+    raw::free(st, 144)
+    if problem != 0 { return tag_int, 0, tag_err, problem }
+    return tag_int, sz, tag_err, 0
 }
 
 func file_size(path_tag: int, path: int) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/os::file_size unsupported on macos")
+    name := cstr(path.clone())
+    if name == 0 { return tag_int, 0, tag_err, message("file name contained an unexpected NUL byte") }
+    st      := raw::alloc(144)
+    res     := raw::ext("_stat", name.clone(), st.clone())
+    sz      := raw::load(st.clone(), 96)
+    problem := if res != 0 { macos_err_now() } else { 0 }
+    raw::free(st, 144)
+    free_cstr(name, path)
+    if problem != 0 { return tag_int, 0, tag_err, problem }
+    return tag_int, sz, tag_err, 0
 }
 
 func chdir(path_tag: int, path: int) (int, int) {
-    return tag_err, message("host/os::chdir unsupported on macos")
+    name := cstr(path.clone())
+    if name == 0 { return tag_err, message("file name contained an unexpected NUL byte") }
+    res     := raw::ext("_chdir", name.clone())
+    problem := if res != 0 { macos_err_now() } else { 0 }
+    free_cstr(name, path)
+    return tag_err, problem
 }
 
 func pid() (int, int) {
-    return tag_int, 0
+    return tag_int, raw::ext("_getpid")
 }
 
 func write_bytes(path_tag: int, path: int, data_tag: int, data: int) (int, int) {
-    return tag_err, message("host/os::write_bytes unsupported on macos")
+    name := cstr(path.clone())
+    if name == 0 { return tag_err, message("file name contained an unexpected NUL byte") }
+    # O_WRONLY (1) | O_CREAT (512) | O_TRUNC (1024) | O_CLOEXEC (16777216) = 16778753
+    fd := macos_open(name.clone(), 16778753, 438)
+    free_cstr(name, path)
+    if fd < 0 { return tag_err, macos_err_now() }
+    buf, length, owned := bytes_ptr_or_buf(data)
+    written := 0
+    problem := 0
+    for written < length {
+        count := macos_write(fd.clone(), buf.clone() + written.clone(),
+                length.clone() - written.clone())
+        if count < 0 {
+            problem = macos_err_now()
+            break
+        }
+        if count == 0 {
+            problem = message("failed to write whole buffer")
+            break
+        }
+        written = written + count
+    }
+    if owned == 1 { raw::free(buf, length + 1) }
+    raw::ext("_close", fd)
+    return tag_err, problem
+}
+
+# Parse IPv4 address ("a.b.c.d", "" -> 0.0.0.0, "localhost" -> 127.0.0.1) into 4 bytes at dst.
+func parse_ipv4(text: int, dst: int) bool {
+    len := str_len(text.clone())
+    if len == 0 {
+        raw::store_byte(dst.clone(), 0, 0)
+        raw::store_byte(dst.clone(), 1, 0)
+        raw::store_byte(dst.clone(), 2, 0)
+        raw::store_byte(dst, 3, 0)
+        return true
+    }
+    lh := raw::word("localhost")
+    if len == 9 && raw::same_bytes(text.clone() + 16, lh + 16, 9) == 1 {
+        raw::store_byte(dst.clone(), 0, 127)
+        raw::store_byte(dst.clone(), 1, 0)
+        raw::store_byte(dst.clone(), 2, 0)
+        raw::store_byte(dst, 3, 1)
+        return true
+    }
+    part   := 0
+    val    := 0
+    digits := 0
+    for i := 0; i < len; i = i + 1 {
+        b := str_byte(text.clone(), i)
+        if b == 46 {
+            if digits == 0 || part >= 3 { return false }
+            raw::store_byte(dst.clone(), part.clone(), val)
+            part = part + 1
+            val = 0
+            digits = 0
+        } else if b >= 48 && b <= 57 {
+            val = val * 10 + (b - 48)
+            digits = digits + 1
+            if val > 255 || digits > 3 { return false }
+        } else {
+            return false
+        }
+    }
+    if part != 3 || digits == 0 { return false }
+    raw::store_byte(dst, 3, val)
+    return true
+}
+
+func format_ipv4(addr: int) int {
+    block := builder()
+    add_int(block.clone(), raw::load_byte(addr.clone(), 0))
+    add_byte(block.clone(), 46)
+    add_int(block.clone(), raw::load_byte(addr.clone(), 1))
+    add_byte(block.clone(), 46)
+    add_int(block.clone(), raw::load_byte(addr.clone(), 2))
+    add_byte(block.clone(), 46)
+    add_int(block.clone(), raw::load_byte(addr, 3))
+    return finish(block)
+}
+
+func fill_sockaddr_in(sa: int, ip: int, port: int) bool {
+    raw::store(sa.clone(), 0, 0)
+    raw::store(sa.clone(), 8, 0)
+    # Darwin struct sockaddr_in: sin_len=16 at +0, sin_family=AF_INET(2) at +1.
+    raw::store_byte(sa.clone(), 0, 16)
+    raw::store_byte(sa.clone(), 1, 2)
+    raw::store_byte(sa.clone(), 2, raw::bit_and(raw::bit_shr(port.clone(), 8), 255))
+    raw::store_byte(sa.clone(), 3, raw::bit_and(port, 255))
+    return parse_ipv4(ip, sa + 4)
+}
+
+func set_sockopt_int(fd: int, level: int, optname: int, val: int) {
+    buf := raw::alloc(8)
+    raw::store(buf.clone(), 0, 0)
+    store_u32_le(buf.clone(), 0, val)
+    raw::ext("_setsockopt", fd, level, optname, buf.clone(), 4)
+    raw::free(buf, 8)
+}
+
+func macos_set_nonblock_raw(fd: int, nb: bool) int {
+    # F_GETFL = 3, F_SETFL = 4, O_NONBLOCK = 4
+    flags := raw::ext("_fcntl", fd.clone(), 3)
+    if flags < 0 { return 0 - macos_errno() }
+    new_flags := flags
+    if nb {
+        new_flags = raw::bit_or(new_flags, 4)
+    } else if raw::bit_and(new_flags.clone(), 4) != 0 {
+        new_flags = new_flags - 4
+    }
+    res := raw::ext("_fcntl", fd, 4, new_flags)
+    if res < 0 { return 0 - macos_errno() }
+    return 0
+}
+
+func macos_accept(fd: int, sa: int, len_buf: int) int {
+    for {
+        n := raw::ext("_accept", fd.clone(), sa.clone(), len_buf.clone())
+        if n == -1 && macos_errno() == 4 { continue }
+        return n
+    }
+}
+
+func macos_sendto(fd: int, buf: int, length: int, flags: int, sa: int, addrlen: int) int {
+    for {
+        n := raw::ext("_sendto", fd.clone(), buf.clone(), length.clone(), flags.clone(), sa.clone(),
+                addrlen.clone())
+        if n == -1 && macos_errno() == 4 { continue }
+        return n
+    }
+}
+
+func macos_recvfrom(fd: int, buf: int, length: int, flags: int, sa: int, len_buf: int) int {
+    for {
+        n := raw::ext("_recvfrom", fd.clone(), buf.clone(), length.clone(), flags.clone(),
+                sa.clone(),
+                len_buf.clone())
+        if n == -1 && macos_errno() == 4 { continue }
+        return n
+    }
+}
+
+func macos_poll(pfds: int, nfds: int, timeout_ms: int) int {
+    for {
+        n := raw::ext("_poll", pfds.clone(), nfds.clone(), timeout_ms.clone())
+        if n == -1 && macos_errno() == 4 { continue }
+        return n
+    }
+}
+
+func macos_kevent(
+    kq:       int,
+    chgs:     int,
+    nchanges: int,
+    evs:      int,
+    nevents:  int,
+    timeout:  int
+) int {
+    for {
+        n := raw::ext("_kevent", kq.clone(), chgs.clone(), nchanges.clone(), evs.clone(),
+                nevents.clone(), timeout.clone())
+        if n == -1 && macos_errno() == 4 { continue }
+        return n
+    }
+}
+
+func socket_error(fd: int) int {
+    buf := raw::alloc(16)
+    raw::store(buf.clone(), 0, 0)
+    raw::store(buf.clone(), 8, 0)
+    store_u32_le(buf.clone(), 8, 4)
+    # SOL_SOCKET = 65535, SO_ERROR = 4103
+    res  := raw::ext("_getsockopt", fd, 65535, 4103, buf.clone(), buf.clone() + 8)
+    code := load_u32_le(buf.clone(), 0)
+    errn := if res != 0 { macos_errno() } else { code }
+    raw::free(buf, 16)
+    return 0 - errn
+}
+
+func init_socket(fd: int) {
+    set_cloexec(fd.clone())
+    # SOL_SOCKET = 65535, SO_NOSIGPIPE = 4130
+    set_sockopt_int(fd, 65535, 4130, 1)
 }
 
 func tcp_listen(
@@ -1106,16 +1410,95 @@ func tcp_listen(
     back_tag: int,
     backlog:  int
 ) (int, int, int, int, int, int) {
-    return tag_int, -1, tag_int, 0, tag_err, message("host/net::tcp_listen unsupported on macos")
+    if port_tag == tag_big || port < 0 || port > 65535 {
+        return tag_int, -1, tag_int, 0, tag_err, message("port must be between 0 and 65535")
+    }
+    sa := raw::alloc(16)
+    if !fill_sockaddr_in(sa.clone(), ip, port) {
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, message("invalid IPv4 address")
+    }
+    # AF_INET = 2, SOCK_STREAM = 1, protocol = 0
+    fd := raw::ext("_socket", 2, 1, 0)
+    if fd < 0 {
+        problem := macos_err_now()
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    init_socket(fd.clone())
+    # SOL_SOCKET = 65535, SO_REUSEADDR = 4
+    set_sockopt_int(fd.clone(), 65535, 4, 1)
+    bres := raw::ext("_bind", fd.clone(), sa.clone(), 16)
+    if bres != 0 {
+        problem := macos_err_now()
+        raw::ext("_close", fd)
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    qlen := if back_tag == tag_big || backlog <= 0 { 128 } else { backlog }
+    lres := raw::ext("_listen", fd.clone(), qlen)
+    if lres != 0 {
+        problem := macos_err_now()
+        raw::ext("_close", fd)
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    len_buf := raw::alloc(8)
+    raw::store(len_buf.clone(), 0, 0)
+    store_u32_le(len_buf.clone(), 0, 16)
+    gres       := raw::ext("_getsockname", fd.clone(), sa.clone(), len_buf.clone())
+    bound_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
+    problem    := if gres != 0 { macos_err_now() } else { 0 }
+    raw::free(len_buf, 8)
+    raw::free(sa, 16)
+    if problem != 0 {
+        raw::ext("_close", fd)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    return tag_int, fd, tag_int, bound_port, tag_err, 0
 }
 
 func tcp_accept(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int) {
-    return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_err,
-            message("host/net::tcp_accept unsupported on macos")
+    if fd_tag == tag_big || fd < 0 {
+        return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_err,
+                message("invalid listener descriptor")
+    }
+    sa      := raw::alloc(16)
+    len_buf := raw::alloc(8)
+    cfd     := -1
+    in_task := task_current() != 0
+    for {
+        raw::store(sa.clone(), 0, 0)
+        raw::store(sa.clone(), 8, 0)
+        raw::store(len_buf.clone(), 0, 0)
+        store_u32_le(len_buf.clone(), 0, 16)
+        if in_task {
+            rev, ok := task_wait_fd(fd.clone(), 1, -1)
+            if !ok { in_task = false }
+        }
+        cfd = macos_accept(fd.clone(), sa.clone(), len_buf.clone())
+        # EAGAIN = 35
+        if cfd < 0 && macos_errno() == 35 && in_task { continue }
+        break
+    }
+    raw::free(len_buf, 8)
+    if cfd < 0 {
+        problem := macos_err_now()
+        raw::free(sa, 16)
+        return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_err, problem
+    }
+    init_socket(cfd.clone())
+    # IPPROTO_TCP = 6, TCP_NODELAY = 1
+    set_sockopt_int(cfd.clone(), 6, 1, 1)
+    peer_ip   := format_ipv4(sa.clone() + 4)
+    peer_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
+    raw::free(sa, 16)
+    return tag_int, cfd, tag_str, peer_ip, tag_int, peer_port, tag_err, 0
 }
 
 func tcp_connect(ip_tag: int, ip: int, port_tag: int, port: int) (int, int, int, int) {
-    return tag_int, -1, tag_err, message("host/net::tcp_connect unsupported on macos")
+    fd_tag, fd, e_tag, e := tcp_connect_within(ip_tag, ip, port_tag, port, tag_int, -1)
+    return fd_tag, fd, e_tag, e
 }
 
 func tcp_connect_within(
@@ -1126,11 +1509,92 @@ func tcp_connect_within(
     ms_tag:   int,
     ms:       int
 ) (int, int, int, int) {
-    return tag_int, -1, tag_err, message("host/net::tcp_connect_within unsupported on macos")
+    if port_tag == tag_big || port <= 0 || port > 65535 {
+        return tag_int, -1, tag_err, message("port must be between 1 and 65535")
+    }
+    if ms_tag == tag_big { return tag_int, -1, tag_err, message("invalid connect timeout") }
+    sa := raw::alloc(16)
+    if !fill_sockaddr_in(sa.clone(), ip, port) {
+        raw::free(sa, 16)
+        return tag_int, -1, tag_err, message("invalid IPv4 address")
+    }
+    fd := raw::ext("_socket", 2, 1, 0)
+    if fd < 0 {
+        problem := macos_err_now()
+        raw::free(sa, 16)
+        return tag_int, -1, tag_err, problem
+    }
+    init_socket(fd.clone())
+    use_nb := ms >= 0 || task_current() != 0
+    if use_nb { macos_set_nonblock_raw(fd.clone(), true) }
+    cres := raw::ext("_connect", fd.clone(), sa.clone(), 16)
+    errn := if cres != 0 { macos_errno() } else { 0 }
+    raw::free(sa, 16)
+    # EINPROGRESS = 36
+    if use_nb && cres != 0 && errn == 36 {
+        n_tag, events, e_tag, e := sock_poll(tag_int, fd.clone(), tag_int, 4, ms_tag, ms.clone())
+        if e != 0 {
+            raw::ext("_close", fd)
+            return tag_int, -1, e_tag, e
+        }
+        # ETIMEDOUT = 60
+        if events == 0 {
+            raw::ext("_close", fd)
+            return tag_int, -1, tag_err, os_error(-60)
+        }
+        so_err := socket_error(fd.clone())
+        if so_err < 0 {
+            raw::ext("_close", fd)
+            return tag_int, -1, tag_err, os_error(so_err)
+        }
+        cres = 0
+    } else if cres != 0 {
+        raw::ext("_close", fd)
+        return tag_int, -1, tag_err, os_error(0 - errn)
+    }
+    if use_nb { macos_set_nonblock_raw(fd.clone(), false) }
+    set_sockopt_int(fd.clone(), 6, 1, 1)
+    return tag_int, fd, tag_err, 0
 }
 
 func udp_bind(ip_tag: int, ip: int, port_tag: int, port: int) (int, int, int, int, int, int) {
-    return tag_int, -1, tag_int, 0, tag_err, message("host/net::udp_bind unsupported on macos")
+    if port_tag == tag_big || port < 0 || port > 65535 {
+        return tag_int, -1, tag_int, 0, tag_err, message("port must be between 0 and 65535")
+    }
+    sa := raw::alloc(16)
+    if !fill_sockaddr_in(sa.clone(), ip, port) {
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, message("invalid IPv4 address")
+    }
+    # AF_INET = 2, SOCK_DGRAM = 2
+    fd := raw::ext("_socket", 2, 2, 0)
+    if fd < 0 {
+        problem := macos_err_now()
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    init_socket(fd.clone())
+    set_sockopt_int(fd.clone(), 65535, 4, 1)
+    bres := raw::ext("_bind", fd.clone(), sa.clone(), 16)
+    if bres != 0 {
+        problem := macos_err_now()
+        raw::ext("_close", fd)
+        raw::free(sa, 16)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    len_buf := raw::alloc(8)
+    raw::store(len_buf.clone(), 0, 0)
+    store_u32_le(len_buf.clone(), 0, 16)
+    gres       := raw::ext("_getsockname", fd.clone(), sa.clone(), len_buf.clone())
+    bound_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
+    problem    := if gres != 0 { macos_err_now() } else { 0 }
+    raw::free(len_buf, 8)
+    raw::free(sa, 16)
+    if problem != 0 {
+        raw::ext("_close", fd)
+        return tag_int, -1, tag_int, 0, tag_err, problem
+    }
+    return tag_int, fd, tag_int, bound_port, tag_err, 0
 }
 
 func udp_send_to(
@@ -1143,7 +1607,34 @@ func udp_send_to(
     data_tag: int,
     data:     int
 ) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/net::udp_send_to unsupported on macos")
+    if fd_tag == tag_big || port_tag == tag_big || port <= 0 || port > 65535 {
+        return tag_int, 0, tag_err, message("invalid UDP send arguments")
+    }
+    sa := raw::alloc(16)
+    if !fill_sockaddr_in(sa.clone(), ip, port) {
+        raw::free(sa, 16)
+        return tag_int, 0, tag_err, message("invalid IPv4 address")
+    }
+    buf, length, owned := bytes_ptr_or_buf(data)
+    sent    := 0
+    in_task := task_current() != 0
+    for {
+        # MSG_DONTWAIT = 128 on Darwin (SO_NOSIGPIPE is already set on every socket).
+        flags := if in_task { 128 } else { 0 }
+        sent = macos_sendto(fd.clone(), buf.clone(), length.clone(), flags, sa.clone(), 16)
+        if sent < 0 && macos_errno() == 35 && in_task {
+            rev, ok := task_wait_fd(fd.clone(), 4, -1)
+            if ok { continue }
+            in_task = false
+            continue
+        }
+        break
+    }
+    problem := if sent < 0 { macos_err_now() } else { 0 }
+    if owned == 1 { raw::free(buf, length + 1) }
+    raw::free(sa, 16)
+    if problem != 0 { return tag_int, 0, tag_err, problem }
+    return tag_int, sent, tag_err, 0
 }
 
 func udp_recv_from(
@@ -1152,20 +1643,143 @@ func udp_recv_from(
     max_tag: int,
     max_len: int
 ) (int, int, int, int, int, int, int, int) {
-    return tag_list, new_list(0), tag_str, new_str(0), tag_int, 0, tag_err,
-            message("host/net::udp_recv_from unsupported on macos")
+    if fd_tag == tag_big || max_tag == tag_big || max_len <= 0 {
+        return tag_list, new_byte_list(0), tag_str, new_str(0), tag_int, 0, tag_err,
+                message("invalid UDP receive length")
+    }
+    want := max_len
+    if want > 65536 { want = 65536 }
+    buf     := raw::alloc(want.clone() + 1)
+    sa      := raw::alloc(16)
+    len_buf := raw::alloc(8)
+    got     := 0
+    in_task := task_current() != 0
+    for {
+        raw::store(sa.clone(), 0, 0)
+        raw::store(sa.clone(), 8, 0)
+        raw::store(len_buf.clone(), 0, 0)
+        store_u32_le(len_buf.clone(), 0, 16)
+        flags := if in_task { 128 } else { 0 }
+        got = macos_recvfrom(fd.clone(), buf.clone(), want.clone(), flags, sa.clone(),
+                len_buf.clone())
+        if got < 0 && macos_errno() == 35 && in_task {
+            rev, ok := task_wait_fd(fd.clone(), 1, -1)
+            if ok { continue }
+            in_task = false
+            continue
+        }
+        break
+    }
+    raw::free(len_buf, 8)
+    if got < 0 {
+        problem := macos_err_now()
+        raw::free(buf, want + 1)
+        raw::free(sa, 16)
+        return tag_list, new_byte_list(0), tag_str, new_str(0), tag_int, 0, tag_err, problem
+    }
+    out       := byte_list_from_raw(buf.clone(), got)
+    peer_ip   := format_ipv4(sa.clone() + 4)
+    peer_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
+    raw::free(buf, want + 1)
+    raw::free(sa, 16)
+    return tag_list, out, tag_str, peer_ip, tag_int, peer_port, tag_err, 0
 }
 
 func unix_connect(path_tag: int, path: int) (int, int, int, int) {
-    return tag_int, -1, tag_err, message("host/net::unix_connect unsupported on macos")
+    plen := str_len(path.clone())
+    if plen == 0 || plen > 103 {
+        return tag_int, -1, tag_err, message("unix socket path length invalid")
+    }
+    if str_byte(path.clone(), 0) == 64 {
+        return tag_int, -1, tag_err, message("abstract unix sockets unsupported on macos")
+    }
+    sa := raw::alloc(112)
+    for i := 0; i < 112; i = i + 8 { raw::store(sa.clone(), i, 0) }
+    addrlen := 2 + plen.clone() + 1
+    # Darwin struct sockaddr_un: sun_len at +0, sun_family=AF_UNIX(1) at +1, sun_path at +2.
+    raw::store_byte(sa.clone(), 0, addrlen.clone())
+    raw::store_byte(sa.clone(), 1, 1)
+    for i := 0; i < plen; i = i + 1 {
+        b := str_byte(path.clone(), i.clone())
+        if b == 0 {
+            raw::free(sa, 112)
+            return tag_int, -1, tag_err, message("unix socket path contained NUL byte")
+        }
+        raw::store_byte(sa.clone(), 2 + i, b)
+    }
+    raw::store_byte(sa.clone(), 2 + plen, 0)
+    fd := raw::ext("_socket", 1, 1, 0)
+    if fd < 0 {
+        problem := macos_err_now()
+        raw::free(sa, 112)
+        return tag_int, -1, tag_err, problem
+    }
+    init_socket(fd.clone())
+    cres    := raw::ext("_connect", fd.clone(), sa.clone(), addrlen)
+    problem := if cres != 0 { macos_err_now() } else { 0 }
+    raw::free(sa, 112)
+    if problem != 0 {
+        raw::ext("_close", fd)
+        return tag_int, -1, tag_err, problem
+    }
+    return tag_int, fd, tag_err, 0
 }
 
 func sock_read(fd_tag: int, fd: int, max_tag: int, max_len: int) (int, int, int, int) {
-    return tag_list, new_list(0), tag_err, message("host/net::sock_read unsupported on macos")
+    if fd_tag == tag_big || max_tag == tag_big || max_len < 0 {
+        return tag_list, new_byte_list(0), tag_err, message("invalid socket read length")
+    }
+    want := max_len
+    if want == 0 { return tag_list, new_byte_list(0), tag_err, 0 }
+    if want > 1048576 { want = 1048576 }
+    buf     := raw::alloc(want.clone() + 1)
+    got     := 0
+    in_task := task_current() != 0
+    for {
+        flags := if in_task { 128 } else { 0 }
+        got = macos_recvfrom(fd.clone(), buf.clone(), want.clone(), flags, 0, 0)
+        if got < 0 && macos_errno() == 35 && in_task {
+            rev, ok := task_wait_fd(fd.clone(), 1, -1)
+            if ok { continue }
+            in_task = false
+            continue
+        }
+        break
+    }
+    if got < 0 {
+        problem := macos_err_now()
+        raw::free(buf, want + 1)
+        return tag_list, new_byte_list(0), tag_err, problem
+    }
+    out := byte_list_from_raw(buf.clone(), got)
+    raw::free(buf, want + 1)
+    return tag_list, out, tag_err, 0
 }
 
 func sock_write(fd_tag: int, fd: int, data_tag: int, data: int) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/net::sock_write unsupported on macos")
+    if fd_tag == tag_big { return tag_int, 0, tag_err, message("invalid socket descriptor") }
+    buf, length, owned := bytes_ptr_or_buf(data)
+    if length == 0 {
+        if owned == 1 { raw::free(buf, 1) }
+        return tag_int, 0, tag_err, 0
+    }
+    sent    := 0
+    in_task := task_current() != 0
+    for {
+        flags := if in_task { 128 } else { 0 }
+        sent = macos_sendto(fd.clone(), buf.clone(), length.clone(), flags, 0, 0)
+        if sent < 0 && macos_errno() == 35 && in_task {
+            rev, ok := task_wait_fd(fd.clone(), 4, -1)
+            if ok { continue }
+            in_task = false
+            continue
+        }
+        break
+    }
+    problem := if sent < 0 { macos_err_now() } else { 0 }
+    if owned == 1 { raw::free(buf, length + 1) }
+    if problem != 0 { return tag_int, 0, tag_err, problem }
+    return tag_int, sent, tag_err, 0
 }
 
 func sock_poll(
@@ -1176,7 +1790,24 @@ func sock_poll(
     to_tag:  int,
     timeout: int
 ) (int, int, int, int) {
-    return tag_int, 0, tag_err, message("host/net::sock_poll unsupported on macos")
+    if fd_tag == tag_big || ev_tag == tag_big || to_tag == tag_big {
+        return tag_int, 0, tag_err, message("invalid poll arguments")
+    }
+    if task_current() != 0 {
+        rev, ok := task_wait_fd(fd.clone(), events.clone(), timeout.clone())
+        if ok { return tag_int, rev, tag_err, 0 }
+    }
+    pfd    := raw::alloc(8)
+    fd_u32 := raw::bit_and(fd, 4294967295)
+    ev_u16 := raw::bit_and(events, 65535)
+    raw::store(pfd.clone(), 0, raw::bit_or(fd_u32, raw::bit_shl(ev_u16, 32)))
+    to      := if timeout < 0 { -1 } else { timeout }
+    ready   := macos_poll(pfd.clone(), 1, to)
+    revents := raw::bit_and(raw::bit_shr(raw::load(pfd.clone(), 0), 48), 65535)
+    problem := if ready < 0 { macos_err_now() } else { 0 }
+    raw::free(pfd, 8)
+    if problem != 0 { return tag_int, 0, tag_err, problem }
+    return tag_int, revents, tag_err, 0
 }
 
 func sock_poll_many(
@@ -1187,23 +1818,123 @@ func sock_poll_many(
     to_tag:  int,
     timeout: int
 ) (int, int, int, int) {
-    return tag_list, new_list(0), tag_err, message("host/net::sock_poll_many unsupported on macos")
+    if to_tag == tag_big { return tag_list, new_list(0), tag_err, message("invalid poll timeout") }
+    n := raw::load(fds.clone(), 8)
+    m := raw::load(evs.clone(), 8)
+    if n != m { return tag_list, new_list(0), tag_err, message("poll fds and events length mismatch") }
+    if n == 0 { return tag_list, new_list(0), tag_err, 0 }
+    pfds := raw::alloc(8 * n.clone())
+    for i := 0; i < n; i = i + 1 {
+        fd_v := raw::bit_and(raw::load(fds.clone(), 40 + 16 * i.clone()), 4294967295)
+        ev_v := raw::bit_and(raw::load(evs.clone(), 40 + 16 * i.clone()), 65535)
+        raw::store(pfds.clone(), 8 * i, raw::bit_or(fd_v, raw::bit_shl(ev_v, 32)))
+    }
+    to    := if timeout < 0 { -1 } else { timeout }
+    ready := macos_poll(pfds.clone(), n.clone(), to)
+    if ready < 0 {
+        problem := macos_err_now()
+        raw::free(pfds, 8 * n)
+        return tag_list, new_list(0), tag_err, problem
+    }
+    out := new_list(n.clone())
+    for i := 0; i < n; i = i + 1 {
+        rev := raw::bit_and(raw::bit_shr(raw::load(pfds.clone(), 8 * i.clone()), 48), 65535)
+        raw::store(out.clone(), 32 + 16 * i.clone(), tag_int)
+        raw::store(out.clone(), 40 + 16 * i, rev)
+    }
+    raw::store(out.clone(), 8, n.clone())
+    raw::free(pfds, 8 * n)
+    return tag_list, out, tag_err, 0
 }
 
 func sock_close(fd_tag: int, fd: int) (int, int) {
-    return tag_err, message("host/net::sock_close unsupported on macos")
+    return fd_close(fd_tag, fd)
 }
 
 func sock_shutdown(fd_tag: int, fd: int, how_tag: int, how: int) (int, int) {
-    return tag_err, message("host/net::sock_shutdown unsupported on macos")
+    if fd_tag == tag_big || how_tag == tag_big || how < 0 || how > 2 {
+        return tag_err, message("invalid shutdown arguments")
+    }
+    res := raw::ext("_shutdown", fd, how)
+    if res != 0 { return tag_err, macos_err_now() }
+    return tag_err, 0
 }
 
 func sock_set_nonblock(fd_tag: int, fd: int, nb_tag: int, nb: int) (int, int) {
-    return tag_err, message("host/net::sock_set_nonblock unsupported on macos")
+    if fd_tag == tag_big || nb_tag == tag_big || fd < 0 {
+        return tag_err, message("invalid nonblocking socket arguments")
+    }
+    res := macos_set_nonblock_raw(fd, nb != 0)
+    if res < 0 { return tag_err, os_error(res) }
+    return tag_err, 0
+}
+
+# Darwin struct kevent (32 bytes):
+#   +0  ident  (u64)
+#   +8  filter (i16): EVFILT_READ=-1 (65535), EVFILT_WRITE=-2 (65534), EVFILT_USER=-10 (65526)
+#   +10 flags  (u16): EV_ADD=1, EV_DELETE=2, EV_ENABLE=4, EV_DISABLE=8, EV_ONESHOT=16,
+#                     EV_CLEAR=32, EV_ERROR=16384, EV_EOF=32768
+#   +12 fflags (u32): NOTE_TRIGGER=16777216
+#   +16 data   (i64)
+#   +24 udata  (u64)
+func kevent_fill(
+    buf:        int,
+    off:        int,
+    ident:      int,
+    filter_u16: int,
+    flags:      int,
+    fflags:     int,
+    udata:      int
+) {
+    store_u64_le(buf.clone(), off.clone(), ident)
+    store_u16_le(buf.clone(), off.clone() + 8, filter_u16)
+    store_u16_le(buf.clone(), off.clone() + 10, flags)
+    store_u32_le(buf.clone(), off.clone() + 12, fflags)
+    store_u64_le(buf.clone(), off.clone() + 16, 0)
+    store_u64_le(buf, off + 24, udata)
+}
+
+func kevent_apply_one(
+    kq:         int,
+    ident:      int,
+    filter_u16: int,
+    flags:      int,
+    fflags:     int,
+    udata:      int
+) int {
+    ev := raw::alloc(32)
+    kevent_fill(ev.clone(), 0, ident, filter_u16, flags, fflags, udata)
+    res  := macos_kevent(kq, ev.clone(), 1, 0, 0, 0)
+    errn := if res < 0 { 0 - macos_errno() } else { 0 }
+    raw::free(ev, 32)
+    return errn
+}
+
+func kevent_to_epoll(flt: int, flgs: int) int {
+    mask := 0
+    if flt == 65535 {
+        mask = raw::bit_or(mask, 1)
+        if raw::bit_and(flgs.clone(), 32768) != 0 {
+            # EV_EOF on read -> EPOLLHUP (16) | EPOLLRDHUP (8192)
+            mask = raw::bit_or(mask, 8208)
+        }
+    } else if flt == 65534 {
+        mask = raw::bit_or(mask, 4)
+        if raw::bit_and(flgs.clone(), 32768) != 0 {
+            mask = raw::bit_or(mask, 16)
+        }
+    }
+    if raw::bit_and(flgs, 16384) != 0 {
+        mask = raw::bit_or(mask, 8)
+    }
+    return mask
 }
 
 func epoll_create() (int, int, int, int) {
-    return tag_int, -1, tag_err, message("host/net::epoll_create unsupported on macos")
+    kq := raw::ext("_kqueue")
+    if kq < 0 { return tag_int, -1, tag_err, macos_err_now() }
+    set_cloexec(kq.clone())
+    return tag_int, kq, tag_err, 0
 }
 
 func epoll_ctl(
@@ -1218,7 +1949,34 @@ func epoll_ctl(
     tok_tag: int,
     token:   int
 ) (int, int) {
-    return tag_err, message("host/net::epoll_ctl unsupported on macos")
+    if ep_tag == tag_big || op_tag == tag_big || fd_tag == tag_big || ev_tag == tag_big ||
+            tok_tag == tag_big || epfd < 0 || fd < 0 || op < 1 || op > 3 {
+        return tag_err, message("invalid epoll_ctl arguments")
+    }
+    if op == 2 {
+        r1 := kevent_apply_one(epfd.clone(), fd.clone(), 65535, 2, 0, 0)
+        r2 := kevent_apply_one(epfd, fd, 65534, 2, 0, 0)
+        if r1 < 0 && r1 != -2 { return tag_err, os_error(r1) }
+        if r2 < 0 && r2 != -2 { return tag_err, os_error(r2) }
+        return tag_err, 0
+    }
+    want_r := raw::bit_and(events.clone(), 8193) != 0
+    want_w := raw::bit_and(events, 4) != 0
+    if want_r {
+        r := kevent_apply_one(epfd.clone(), fd.clone(), 65535, 5, 0, token.clone())
+        if r < 0 { return tag_err, os_error(r) }
+    } else if op == 3 {
+        r := kevent_apply_one(epfd.clone(), fd.clone(), 65535, 2, 0, 0)
+        if r < 0 && r != -2 { return tag_err, os_error(r) }
+    }
+    if want_w {
+        r := kevent_apply_one(epfd.clone(), fd.clone(), 65534, 5, 0, token)
+        if r < 0 { return tag_err, os_error(r) }
+    } else if op == 3 {
+        r := kevent_apply_one(epfd, fd, 65534, 2, 0, 0)
+        if r < 0 && r != -2 { return tag_err, os_error(r) }
+    }
+    return tag_err, 0
 }
 
 func epoll_wait(
@@ -1229,23 +1987,120 @@ func epoll_wait(
     to_tag:     int,
     timeout_ms: int
 ) (int, int, int, int, int, int) {
-    return tag_list, new_list(0), tag_list, new_list(0), tag_err,
-            message("host/net::epoll_wait unsupported on macos")
+    if ep_tag == tag_big || max_tag == tag_big || to_tag == tag_big || epfd < 0 {
+        return tag_list, new_list(0), tag_list, new_list(0), tag_err,
+                message("invalid epoll_wait arguments")
+    }
+    want := max_events
+    if want < 1 { want = 64 }
+    if want > 1024 { want = 1024 }
+    ts := 0
+    if timeout_ms >= 0 {
+        ts = raw::alloc(16)
+        raw::store(ts.clone(), 0, timeout_ms.clone() / 1000)
+        raw::store(ts.clone(), 8, (timeout_ms % 1000) * 1000000)
+    }
+    buf_sz  := 32 * want.clone()
+    buf     := raw::alloc(buf_sz.clone())
+    ready   := macos_kevent(epfd, 0, 0, buf.clone(), want, ts.clone())
+    problem := if ready < 0 { macos_err_now() } else { 0 }
+    if ts != 0 { raw::free(ts, 16) }
+    if problem != 0 {
+        raw::free(buf, buf_sz)
+        return tag_list, new_list(0), tag_list, new_list(0), tag_err, problem
+    }
+    toks := new_list(ready.clone())
+    evs  := new_list(ready.clone())
+    for i := 0; i < ready; i = i + 1 {
+        base  := 32 * i.clone()
+        flt   := load_u16_le(buf.clone(), base.clone() + 8)
+        flgs  := load_u16_le(buf.clone(), base.clone() + 10)
+        tok_v := load_u64_le(buf.clone(), base + 24)
+        ev_v  := kevent_to_epoll(flt, flgs)
+        raw::store(toks.clone(), 32 + 16 * i.clone(), tag_int)
+        raw::store(toks.clone(), 40 + 16 * i.clone(), tok_v)
+        raw::store(evs.clone(), 32 + 16 * i.clone(), tag_int)
+        raw::store(evs.clone(), 40 + 16 * i, ev_v)
+    }
+    raw::store(toks.clone(), 8, ready.clone())
+    raw::store(evs.clone(), 8, ready)
+    raw::free(buf, buf_sz)
+    return tag_list, toks, tag_list, evs, tag_err, 0
 }
 
 func tcp_accept_nb(fd_tag: int, fd: int) (int, int, int, int, int, int, int, int, int, int) {
-    return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 0, tag_err,
-            message("host/net::tcp_accept_nb unsupported on macos")
+    if fd_tag == tag_big || fd < 0 {
+        return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 0, tag_err,
+                message("invalid listener descriptor")
+    }
+    sa      := raw::alloc(16)
+    len_buf := raw::alloc(8)
+    raw::store(sa.clone(), 0, 0)
+    raw::store(sa.clone(), 8, 0)
+    raw::store(len_buf.clone(), 0, 0)
+    store_u32_le(len_buf.clone(), 0, 16)
+    cfd := macos_accept(fd, sa.clone(), len_buf.clone())
+    raw::free(len_buf, 8)
+    if cfd < 0 {
+        errn := macos_errno()
+        raw::free(sa, 16)
+        # EAGAIN = 35
+        if errn == 35 {
+            return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 1, tag_err, 0
+        }
+        return tag_int, -1, tag_str, new_str(0), tag_int, 0, tag_bool, 0, tag_err,
+                os_error(0 - errn)
+    }
+    init_socket(cfd.clone())
+    macos_set_nonblock_raw(cfd.clone(), true)
+    set_sockopt_int(cfd.clone(), 6, 1, 1)
+    peer_ip   := format_ipv4(sa.clone() + 4)
+    peer_port := raw::load_byte(sa.clone(), 2) * 256 + raw::load_byte(sa.clone(), 3)
+    raw::free(sa, 16)
+    return tag_int, cfd, tag_str, peer_ip, tag_int, peer_port, tag_bool, 0, tag_err, 0
 }
 
 func sock_read_nb(fd_tag: int, fd: int, max_tag: int, max_len: int) (int, int, int, int, int, int) {
-    return tag_list, new_byte_list(0), tag_bool, 0, tag_err,
-            message("host/net::sock_read_nb unsupported on macos")
+    if fd_tag == tag_big || max_tag == tag_big || max_len < 0 {
+        return tag_list, new_byte_list(0), tag_bool, 0, tag_err,
+                message("invalid socket read length")
+    }
+    want := max_len
+    if want == 0 { return tag_list, new_byte_list(0), tag_bool, 0, tag_err, 0 }
+    if want > 1048576 { want = 1048576 }
+    buf := raw::alloc(want.clone() + 1)
+    # MSG_DONTWAIT = 128
+    got := macos_recvfrom(fd, buf.clone(), want.clone(), 128, 0, 0)
+    if got < 0 {
+        errn := macos_errno()
+        raw::free(buf, want + 1)
+        if errn == 35 {
+            return tag_list, new_byte_list(0), tag_bool, 1, tag_err, 0
+        }
+        return tag_list, new_byte_list(0), tag_bool, 0, tag_err, os_error(0 - errn)
+    }
+    out := byte_list_from_raw(buf.clone(), got)
+    raw::free(buf, want + 1)
+    return tag_list, out, tag_bool, 0, tag_err, 0
 }
 
 func sock_write_nb(fd_tag: int, fd: int, data_tag: int, data: int) (int, int, int, int, int, int) {
-    return tag_int, 0, tag_bool, 0, tag_err,
-            message("host/net::sock_write_nb unsupported on macos")
+    if fd_tag == tag_big {
+        return tag_int, 0, tag_bool, 0, tag_err, message("invalid socket descriptor")
+    }
+    buf, length, owned := bytes_ptr_or_buf(data)
+    if length == 0 {
+        if owned == 1 { raw::free(buf, 1) }
+        return tag_int, 0, tag_bool, 0, tag_err, 0
+    }
+    sent := macos_sendto(fd, buf.clone(), length.clone(), 128, 0, 0)
+    errn := if sent < 0 { macos_errno() } else { 0 }
+    if owned == 1 { raw::free(buf, length + 1) }
+    if sent < 0 {
+        if errn == 35 { return tag_int, 0, tag_bool, 1, tag_err, 0 }
+        return tag_int, 0, tag_bool, 0, tag_err, os_error(0 - errn)
+    }
+    return tag_int, sent, tag_bool, 0, tag_err, 0
 }
 
 func fill_bytes(count_tag: int, count: int) (int, int, int, int) {
@@ -1380,7 +2235,13 @@ func float_to_int(x_tag: int, x: int) (int, int, int, int) {
 # ---------------------------------------------------------------------------
 # macOS OS hooks for std/task M:N scheduler
 
-func os_num_cpus() int { return 4 }
+func os_num_cpus() int {
+    # _SC_NPROCESSORS_ONLN = 58
+    n := raw::ext("_sysconf", 58)
+    if n < 1 { return 4 }
+    if n > 64 { return 64 }
+    return n
+}
 
 func os_thread_id() int {
     return raw::ext("_pthread_self")
@@ -1411,29 +2272,98 @@ func os_monotonic_ns_fast() int {
     return secs * 1000000000 + nsecs
 }
 
-func os_worker_init(w: int) bool { return true }
+func os_worker_init(w: int) bool {
+    kq := raw::ext("_kqueue")
+    if kq < 0 { return false }
+    set_cloexec(kq.clone())
+    # EVFILT_USER = 65526 (-10), EV_ADD | EV_CLEAR = 33
+    res := kevent_apply_one(kq.clone(), 1, 65526, 33, 0, 0)
+    if res < 0 {
+        raw::ext("_close", kq)
+        return false
+    }
+    raw::store(w.clone(), 8, kq)
+    raw::store(w, 16, 1)
+    return true
+}
 
 func os_worker_wake(w: int) {
-    futex_wake_one(w + 104)
+    kq := raw::load(w.clone(), 8)
+    if kq < 0 || raw::load(w, 16) < 0 { return }
+    # EVFILT_USER = 65526, NOTE_TRIGGER = 16777216
+    kevent_apply_one(kq, 1, 65526, 0, 16777216, 0)
 }
 
 func os_epoll_del_fd(w: int, fd: int) {
+    kq := raw::load(w, 8)
+    if kq < 0 || fd < 0 { return }
+    kevent_apply_one(kq.clone(), fd.clone(), 65535, 2, 0, 0)
+    kevent_apply_one(kq, fd, 65534, 2, 0, 0)
 }
 
 func os_worker_wait(w: int, timeout_ms: int) {
-    if timeout_ms == 0 { return }
-    if timeout_ms < 0 {
-        futex_wait(w + 104, 1)
-        return
+    kq := raw::load(w.clone(), 8)
+    if kq < 0 { return }
+    ts := 0
+    if timeout_ms >= 0 {
+        ts = raw::alloc(16)
+        raw::store(ts.clone(), 0, timeout_ms.clone() / 1000)
+        raw::store(ts.clone(), 8, (timeout_ms % 1000) * 1000000)
     }
-    ms  := if timeout_ms > 5 { 5 } else { timeout_ms }
-    req := raw::alloc(16)
-    raw::store(req.clone(), 0, 0)
-    raw::store(req.clone(), 8, ms * 1000000)
-    raw::ext("_nanosleep", req.clone(), 0)
-    raw::free(req, 16)
+    buf_sz := 32 * 64
+    buf    := raw::alloc(buf_sz.clone())
+    ready  := macos_kevent(kq.clone(), 0, 0, buf.clone(), 64, ts.clone())
+    if ts != 0 { raw::free(ts, 16) }
+    for i := 0; i < ready; i = i + 1 {
+        base := 32 * i.clone()
+        flt  := load_u16_le(buf.clone(), base.clone() + 8)
+        flgs := load_u16_le(buf.clone(), base.clone() + 10)
+        tok  := load_u64_le(buf.clone(), base + 24)
+        if tok == 0 { continue }
+        ev_v := kevent_to_epoll(flt, flgs)
+        wfd  := raw::load(tok.clone(), 56)
+        if wfd < 0 {
+            prev := raw::load(tok.clone(), 64)
+            raw::store(tok, 64, raw::bit_or(prev, ev_v))
+            continue
+        }
+        kevent_apply_one(kq.clone(), wfd.clone(), 65535, 2, 0, 0)
+        kevent_apply_one(kq.clone(), wfd, 65534, 2, 0, 0)
+        raw::store(tok.clone(), 56, -1)
+        worker_remove_timer(w.clone(), tok.clone())
+        raw::store(tok.clone(), 64, ev_v)
+        raw::atomic_store(tok.clone(), task_queued)
+        worker_push_local(w.clone(), tok)
+    }
+    raw::free(buf, buf_sz)
 }
 
 func os_task_wait_fd(w: int, t: int, fd: int, events: int, timeout_ms: int) (int, bool) {
-    return 0, false
+    kq := raw::load(w.clone(), 8)
+    if kq < 0 || fd < 0 { return 0, false }
+    want_r := raw::bit_and(events.clone(), 8193) != 0
+    want_w := raw::bit_and(events, 4) != 0
+    if !want_r && !want_w { return 0, false }
+    # EV_ADD (1) | EV_ENABLE (4) | EV_ONESHOT (16) = 21
+    added_r := false
+    if want_r {
+        r := kevent_apply_one(kq.clone(), fd.clone(), 65535, 21, 0, t.clone())
+        if r < 0 { return 0, false }
+        added_r = true
+    }
+    if want_w {
+        r := kevent_apply_one(kq.clone(), fd.clone(), 65534, 21, 0, t.clone())
+        if r < 0 {
+            if added_r { kevent_apply_one(kq, fd, 65535, 2, 0, 0) }
+            return 0, false
+        }
+    }
+    raw::store(t.clone(), 56, fd)
+    raw::store(t.clone(), 64, 0)
+    if timeout_ms >= 0 {
+        worker_add_timer(w.clone(), t.clone(), os_monotonic_ns_fast() + timeout_ms * 1000000)
+    }
+    raw::atomic_store(t.clone(), task_parked)
+    raw::task_switch(t.clone() + 8, raw::load(w, 0))
+    return raw::load(t, 64), true
 }

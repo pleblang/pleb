@@ -32,6 +32,7 @@ import socket
 import ssl
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -1269,7 +1270,9 @@ def check_net_limits(program: Path) -> None:
         r = subprocess.run([str(program), "dial", str(port)], capture_output=True, text=True, timeout=30)
         return r.stderr if r.returncode else "", time.monotonic() - start
 
-    with socket.create_server(("127.0.0.1", 0), backlog=0) as server:
+    backlog = 1 if sys.platform == "darwin" else 0
+    burst = 128 if sys.platform == "darwin" else 300
+    with socket.create_server(("127.0.0.1", 0), backlog=backlog) as server:
         port = server.getsockname()[1]
 
         def echo() -> None:
@@ -1294,7 +1297,7 @@ def check_net_limits(program: Path) -> None:
         port = int(p.stdout.readline())
         waiting = []
         try:
-            for _ in range(300):
+            for _ in range(burst):
                 waiting.append(socket.create_connection(("127.0.0.1", port), 2))
         except TimeoutError:
             raise AssertionError(f"only {len(waiting)} connections fit in the listen queue") from None

@@ -77,6 +77,23 @@ func macos_imports(target: str) list<(str, str)> {
             ("_pthread_self", "_pthread_self"),
             ("___ulock_wait", "___ulock_wait"),
             ("___ulock_wake", "___ulock_wake"),
+            ("_lseek", "_lseek"),
+            ("_chdir", "_chdir"),
+            ("_getpid", "_getpid"),
+            ("_socket", "_socket"),
+            ("_bind", "_bind"),
+            ("_listen", "_listen"),
+            ("_accept", "_accept"),
+            ("_connect", "_connect"),
+            ("_getsockname", "_getsockname"),
+            ("_setsockopt", "_setsockopt"),
+            ("_getsockopt", "_getsockopt"),
+            ("_sendto", "_sendto"),
+            ("_recvfrom", "_recvfrom"),
+            ("_shutdown", "_shutdown"),
+            ("_kqueue", "_kqueue"),
+            ("_kevent", "_kevent"),
+            ("_sysconf", "_sysconf"),
     ]
 }
 

@@ -1215,7 +1215,8 @@ func intrinsic(asm: &mut Asm, dst: int, name: str, operands: list<int>, runtime:
         a64::store(asm, x9, 72, x12)
         a64::store(asm, x9, 80, x10)
         a64::store(asm, x9, 88, x11)
-        int_result(asm, dst, x9)
+        a64::move(asm, x1, x9)
+        int_result(asm, dst, x1)
     } else if name == "task_switch" {
         # operands: save_sp_ptr, load_sp
         word(asm, x0, &operands, 0)

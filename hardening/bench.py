@@ -14,6 +14,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -70,18 +71,28 @@ def p95(values):
     return ordered[idx]
 
 
-def max_rss_kb(args, env, cwd=None):
+def run_with_rss(args, env, cwd=None, capture_stdout=False):
+    time_cmd = ["/usr/bin/time", "-l", *args] if sys.platform == "darwin" else ["/usr/bin/time", "-f", "MAXRSS_KB=%M", *args]
     res = subprocess.run(
-        ["/usr/bin/time", "-f", "MAXRSS_KB=%M", *args],
+        time_cmd,
         check=True,
         cwd=cwd,
         env=env,
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE if capture_stdout else subprocess.DEVNULL,
         stderr=subprocess.PIPE,
-        text=True,
     )
-    m = re.search(r"MAXRSS_KB=(\d+)", res.stderr)
-    return int(m.group(1)) if m else 0
+    if sys.platform == "darwin":
+        m = re.search(rb"(\d+)\s+maximum resident set size", res.stderr)
+        rss_kb = (int(m.group(1)) / 1024.0) if m else 0.0
+    else:
+        m = re.search(rb"MAXRSS_KB=(\d+)", res.stderr)
+        rss_kb = float(int(m.group(1))) if m else 0.0
+    return res.stdout if capture_stdout else b"", rss_kb
+
+
+def max_rss_kb(args, env, cwd=None):
+    _, rss_kb = run_with_rss(args, env, cwd=cwd, capture_stdout=False)
+    return rss_kb
 
 
 def measure_self_host(pleb, env):
@@ -90,19 +101,11 @@ def measure_self_host(pleb, env):
         shutil.copytree(ROOT / "compiler", work / "compiler")
         shutil.copytree(ROOT / "std", work / "std")
         out_bin = work / "pleb-stage3"
+        target = "macos-aarch64" if sys.platform == "darwin" else "linux-x86_64"
+        entry = "compiler/main.pleb" if sys.platform == "darwin" else "compiler/main_linux.pleb"
         start = time.perf_counter()
-        res = subprocess.run(
-            ["/usr/bin/time", "-f", "MAXRSS_KB=%M", str(pleb), "linux-x86_64", "compiler/main_linux.pleb", str(out_bin)],
-            check=True,
-            cwd=work,
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
+        _, rss_kb = run_with_rss([str(pleb), target, entry, str(out_bin)], env, cwd=work, capture_stdout=False)
         elapsed = time.perf_counter() - start
-        m = re.search(r"MAXRSS_KB=(\d+)", res.stderr)
-        rss_kb = int(m.group(1)) if m else 0
         size_bytes = out_bin.stat().st_size
     return {
         "compile_s": round(elapsed, 2),
@@ -158,18 +161,10 @@ def run_vm_suite(pleb, args, env, tmp):
             rss_mib = None
             is_vm_mode = mode in ("run-vm", "build-vm", "build-vm-noinv")
             first_start = time.perf_counter()
-            first_res = subprocess.run(
-                ["/usr/bin/time", "-f", "MAXRSS_KB=%M", *exec_cmd],
-                check=True,
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
+            first_stdout, first_rss_kb = run_with_rss(exec_cmd, env, capture_stdout=True)
             first_elapsed = time.perf_counter() - first_start
-            first_stdout = first_res.stdout
-            m_rss = re.search(rb"MAXRSS_KB=(\d+)", first_res.stderr)
-            if m_rss:
-                rss_mib = int(m_rss.group(1)) / 1024.0
+            if first_rss_kb > 0:
+                rss_mib = first_rss_kb / 1024.0
             if reference is None:
                 reference = first_stdout
             elif first_stdout != reference:
@@ -210,7 +205,7 @@ def run_vm_suite(pleb, args, env, tmp):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=5)
-    parser.add_argument("--pleb", type=Path, default=None, help="path to self-hosted pleb executable")
+    parser.add_argument("--pleb", "--compiler", dest="pleb", type=Path, default=None, help="path to self-hosted pleb executable")
     parser.add_argument("--suite", choices=("core", "full", "vm"), default="core")
     parser.add_argument("--self-host", action="store_true", help="measure Stage 2 -> Stage 3 time, RSS, binary size")
     parser.add_argument("--json", dest="json_out", type=Path, default=None, help="write structured JSON report")

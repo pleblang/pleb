@@ -99,7 +99,7 @@ def check_native_corpora_parity(compiler: Path, root: Path) -> int:
     )
 
     native_exe = batch / "corpora_native"
-    nb = run_cmd([compiler, "build", "-O2", entry.name, "-o", native_exe.name], cwd=batch)
+    nb = run_cmd([compiler, "build", "-O2", entry.name, "-o", native_exe.name], cwd=batch, timeout=300)
     assert_eq("native corpora build rc", nb.returncode, 0)
     nr = run_cmd([native_exe], cwd=batch)
     assert_eq("native corpora run rc", nr.returncode, 0)

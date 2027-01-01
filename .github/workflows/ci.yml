@@ -213,3 +213,24 @@ jobs:
       - name: Verify pleb.exe natively on Windows
         shell: pwsh
         run: pwsh -NoProfile -File scripts/check-windows-native.ps1 -Compiler "${{ runner.temp }}/pleb/pleb.exe"
+
+  macos-native:
+    name: macos-native
+    needs: bootstrap-and-test
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pleb-stage2-macos-aarch64
+          path: ${{ runner.temp }}/pleb
+
+      - name: Verify pleb natively on macOS ARM64
+        shell: bash
+        run: |
+          chmod +x "${{ runner.temp }}/pleb/pleb-macos-aarch64"
+          scripts/check-macos-native.sh "${{ runner.temp }}/pleb/pleb-macos-aarch64"

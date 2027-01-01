@@ -744,7 +744,7 @@ def check_tooling_edge_cases(compiler, root):
         version.returncode != 0
         or version.stderr
         or "pleb " not in version.stdout
-        or "target: linux-" not in version.stdout
+        or not re.search(r"target: (linux|macos|windows)-(x86_64|aarch64)", version.stdout)
         or not re.search(r"compiler hash: [0-9a-f]{64}", version.stdout)
     ):
         raise ValueError(f"--version output invalid: {version!r}")
@@ -1137,7 +1137,7 @@ def main():
     parser.add_argument("compiler", type=Path)
     compiler = parser.parse_args().compiler.resolve()
     with tempfile.TemporaryDirectory(prefix="pleb-conformance-") as temporary:
-        root = Path(temporary)
+        root = Path(temporary).resolve()
         scratch = root / "case.pleb"
         formatter = check_formatter(compiler, scratch)
         check_bootstrap_edge_cases(compiler, scratch)
