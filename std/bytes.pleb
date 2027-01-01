@@ -2,6 +2,7 @@ import std/math/bits
 
 # Byte-buffer builder and byte-slice utilities.
 
+import host/bytes
 import host/text
 
 # Mutable byte buffer supporting amortized O(1) appends.
@@ -64,16 +65,13 @@ func write_byte(buf: &mut Buffer, value: byte) {
 
 # Appends all bytes from chunk to the buffer.
 func write_bytes(buf: &mut Buffer, chunk: &list<byte>) {
-    for i := 0; i < chunk.len(); i = i + 1 {
-        buf.data.push(chunk[i.clone()].clone())
-    }
+    append(&mut buf.data, chunk, 0, chunk.len())
 }
 
 # Appends the UTF-8 bytes of text to the buffer.
 func write_str(buf: &mut Buffer, text: str) {
-    for b in text.bytes() {
-        buf.data.push(b)
-    }
+    data := text.bytes()
+    append(&mut buf.data, &data, 0, data.len())
 }
 
 # Clears the buffer contents.
@@ -137,22 +135,33 @@ func has_suffix(data: &list<byte>, suffix: &list<byte>) bool {
 
 # Returns the first index of needle in haystack, or -1 if absent.
 func index_of(haystack: &list<byte>, needle: &list<byte>) int {
-    n := haystack.len()
-    m := needle.len()
-    if m == 0 { return 0 }
-    if m > n { return -1 }
-    limit := n - m.clone()
-    for i := 0; i <= limit; i = i + 1 {
-        matched := true
-        for j := 0; j < m; j = j + 1 {
-            if haystack[i.clone() + j.clone()] != needle[j.clone()] {
-                matched = false
-                break
-            }
-        }
-        if matched { return i }
-    }
-    return -1
+    return bytes::bytes_index(haystack, needle, 0)
+}
+
+# Returns the first index of needle in haystack that is from or more, or -1 if there is none.
+func index_from(haystack: &list<byte>, needle: &list<byte>, from: int) int {
+    return bytes::bytes_index(haystack, needle, from.clone())
+}
+
+# Appends data[start..end], clamped to valid bounds, to out.
+func append(out: &mut list<byte>, data: &list<byte>, start: int, end: int) {
+    n := bytes::bytes_append(out, data, start.clone(), end.clone())
+}
+
+# Makes room for more bytes at the end of out, for when it is known how many will come.
+func reserve(out: &mut list<byte>, more: int) {
+    n := bytes::bytes_reserve(out, more.clone())
+}
+
+# Returns the first index from start on whose byte is not in set, or the length of data. set has an entry for
+# each of the 256 bytes: 0 for those that are not in it.
+func skip(data: &list<byte>, start: int, set: &list<byte>) int {
+    return bytes::bytes_span(data, start.clone(), set)
+}
+
+# Tells whether data has word at index at, in upper or lower case. word is ASCII without capitals.
+func word_at(data: &list<byte>, at: int, word: &list<byte>) bool {
+    return bytes::bytes_same_fold(data, at.clone(), word)
 }
 
 # Returns true when needle occurs anywhere inside haystack.
@@ -162,12 +171,8 @@ func contains(haystack: &list<byte>, needle: &list<byte>) bool {
 
 # Returns the subslice data[start..end] clamped to valid bounds.
 func slice(data: &list<byte>, start: int, end: int) list<byte> {
-    s, e := clamp_range(start, end, data.len())
-    out: list<byte>
-    for i := s; i < e; i = i + 1 {
-        out.push(data[i.clone()].clone())
-    }
-    return out
+    s, e := clamp_range(start.clone(), end.clone(), data.len())
+    return data.slice(s.clone(), e.clone())
 }
 
 # Concatenates two byte lists.

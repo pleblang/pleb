@@ -4461,3 +4461,148 @@ func hash_str256(tag: int, payload: int) (int, int) {
     raw::free(out, 64)
     return tag_str, obj
 }
+
+func byte_of(list: int, i: int) int {
+    if is_packed_list(list.clone()) { return raw::load_byte(list.clone(), 32 + i) }
+    return value_payload(list.clone(), 32 + 16 * i)
+}
+
+func bytes_append(
+    out_tag:  int,
+    out:      int,
+    data_tag: int,
+    data:     int,
+    from_tag: int,
+    from:     int,
+    to_tag:   int,
+    to:       int
+) (int, int) {
+    source := if data_tag == tag_ref { raw::load(data.clone(), 8) } else { data }
+    if from_tag == tag_big || to_tag == tag_big { raw::fault("index is negative or out of range") }
+    return tag_int, append_packed(out.clone(), source.clone(), from.clone(), to.clone())
+}
+
+# Appends source[from..to], within its bounds, to the list in the cell out, and returns the new length.
+func append_packed(out: int, source: int, from: int, to: int) int {
+    if from < 0 { from = 0 }
+    if to > raw::load(source.clone(), 8) { to = raw::load(source.clone(), 8) }
+    if from > to { from = to.clone() }
+    # Appending a list to itself needs the old one to stay.
+    raw::retain(tag_list, source.clone())
+    object := unique(out.clone())
+    if !is_packed_list(object.clone()) {
+        # An empty list, or one that map() or the like has made.
+        size  := raw::load(object.clone(), 8)
+        fresh := new_byte_list(size.clone())
+        bytes_copy_out(object.clone(), fresh.clone() + 32, size.clone())
+        raw::store(fresh.clone(), 8, size)
+        raw::release(tag_list, object.clone())
+        object = fresh
+        raw::store(out.clone(), 8, object.clone())
+    }
+    length   := raw::load(object.clone(), 8)
+    capacity := raw::load(object.clone(), 16)
+    total    := length + to - from
+    if total > capacity {
+        bigger := capacity * 2
+        if bigger < total { bigger = total }
+        if bigger < 224 { bigger = 224 }
+        fresh := raw::alloc(32 + bigger)
+        raw::copy(fresh.clone(), object.clone(), 32 + length)
+        raw::store(fresh.clone(), 16, bigger.clone())
+        raw::free(object.clone(), 32 + capacity)
+        object = fresh
+        raw::store(out.clone(), 8, object.clone())
+    }
+    if is_packed_list(source.clone()) { raw::copy(object + 32 + length, source + 32 + from, to - from) } else {
+        for i := from; i < to; i = i + 1 {
+            raw::store_byte(object.clone(), 32 + length + i - from, value_payload(source.clone(),
+                    32 + 16 * i))
+        }
+    }
+    raw::store(object.clone(), 8, total.clone())
+    raw::release(tag_list, source.clone())
+    return total
+}
+
+func bytes_index(
+    h_tag:    int,
+    haystack: int,
+    n_tag:    int,
+    needle:   int,
+    from_tag: int,
+    from:     int
+) (int, int) {
+    h    := if h_tag == tag_ref { raw::load(haystack.clone(), 8) } else { haystack }
+    n    := if n_tag == tag_ref { raw::load(needle.clone(), 8) } else { needle }
+    size := raw::load(n.clone(), 8)
+    if from_tag == tag_big || from < 0 { return tag_int, -1 }
+    last := raw::load(h.clone(), 8) - size
+    if size == 0 { return tag_int, if from <= last { from } else { -1 } }
+    if !is_packed_list(h.clone()) || !is_packed_list(n.clone()) {
+        for at := from; at <= last; at = at + 1 {
+            i := 0
+            for i < size && byte_of(h.clone(), at + i) == byte_of(n.clone(), i.clone()) { i = i + 1 }
+            if i == size { return tag_int, at }
+        }
+        return tag_int, -1
+    }
+    first := raw::load_byte(n.clone(), 32)
+    final := raw::load_byte(n + 32, size - 1)
+    at    := h + 32 + from
+    stop  := h + 32 + last
+    for at <= stop {
+        # Most places are ruled out by one of these two.
+        for at <= stop && (raw::load_byte(at.clone(), 0) != first || raw::load_byte(at.clone(), size - 1) != final) { at = at + 1 }
+        if at > stop { return tag_int, -1 }
+        if raw::same_bytes(at.clone(), n + 32, size.clone()) == 1 { return tag_int, at - h - 32 }
+        at = at + 1
+    }
+    return tag_int, -1
+}
+
+func bytes_reserve(out_tag: int, out: int, more_tag: int, more: int) (int, int) {
+    if more_tag == tag_big || more < 0 { raw::fault("index is negative or out of range") }
+    old  := raw::load(out.clone(), 8)
+    size := raw::load(old.clone(), 8)
+    if raw::load(old.clone(), 0) == 1 && is_packed_list(old.clone()) && raw::load(old.clone(), 16) >= size + more { return tag_int, size }
+    fresh := new_byte_list(size + more)
+    bytes_copy_out(old.clone(), fresh + 32, size.clone())
+    raw::store(fresh.clone(), 8, size.clone())
+    raw::store(out.clone(), 8, fresh.clone())
+    raw::release(tag_list, old.clone())
+    return tag_int, size
+}
+
+func bytes_span(d_tag: int, data: int, from_tag: int, from: int, s_tag: int, set: int) (int, int) {
+    d := if d_tag == tag_ref { raw::load(data.clone(), 8) } else { data }
+    set = if s_tag == tag_ref { raw::load(set.clone(), 8) } else { set }
+    size := raw::load(d.clone(), 8)
+    if from_tag == tag_big || from < 0 { raw::fault("index is negative or out of range") }
+    if raw::load(set.clone(), 8) != 256 { raw::fault("a set of bytes needs 256 entries") }
+    if from >= size { return tag_int, size }
+    for i := from; i < size; i = i + 1 {
+        if byte_of(set.clone(), byte_of(d.clone(), i.clone())) == 0 { return tag_int, i }
+    }
+    return tag_int, size
+}
+
+func bytes_same_fold(
+    d_tag:  int,
+    data:   int,
+    at_tag: int,
+    at:     int,
+    w_tag:  int,
+    word:   int
+) (int, int) {
+    d    := if d_tag == tag_ref { raw::load(data.clone(), 8) } else { data }
+    w    := if w_tag == tag_ref { raw::load(word.clone(), 8) } else { word }
+    size := raw::load(w.clone(), 8)
+    if at_tag == tag_big || at < 0 || at + size > raw::load(d.clone(), 8) { return tag_bool, 0 }
+    for i := 0; i < size; i = i + 1 {
+        b := byte_of(d.clone(), at + i)
+        if b >= 65 && b <= 90 { b = b + 32 }
+        if b != byte_of(w.clone(), i.clone()) { return tag_bool, 0 }
+    }
+    return tag_bool, 1
+}

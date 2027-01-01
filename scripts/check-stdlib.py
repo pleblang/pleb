@@ -1304,6 +1304,106 @@ def check_net_limits(program: Path) -> None:
                 s.close()
 
 
+BYTES_PLEB = r'''
+import std/bytes
+import std/io
+import std/math/bits
+
+func low(b: int) int { return if b >= 65 && b <= 90 { b + 32 } else { b } }
+
+# What the functions have to do, in the plainest way.
+func slow_index(hay: &list<byte>, needle: &list<byte>, from: int) int {
+    if from < 0 { return -1 }
+    for at := from; at + needle.len() <= hay.len(); at = at + 1 {
+        same := true
+        for i := 0; i < needle.len(); i = i + 1 {
+            if hay[at + i] != needle[i.clone()] { same = false }
+        }
+        if same { return at }
+    }
+    return -1
+}
+
+func slow_word(data: &list<byte>, at: int, word: &list<byte>) bool {
+    if at < 0 || at + word.len() > data.len() { return false }
+    for i := 0; i < word.len(); i = i + 1 {
+        if low(bits::byte_to_int(data[at + i].clone())) != bits::byte_to_int(word[i.clone()].clone()) { return false }
+    }
+    return true
+}
+
+func main() err {
+    seed := 7
+    for round := 0; round < 3000; round = round + 1 {
+        data: list<byte>
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        size := seed / 65536 % 40
+        for i := 0; i < size; i = i + 1 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            # Few different ones, so that much repeats. Some are capitals.
+            letter := seed / 65536 % 3 + (if seed / 1048576 % 2 == 0 { 65 } else { 97 })
+            data.push(bits::low_byte(letter))
+        }
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        a := seed / 65536 % 44 - 2
+        b := seed / 16777216 % 44 - 2
+        word: list<byte>
+        for i := 0; i < seed / 65536 % 4; i = i + 1 { word.push(bits::low_byte(97 + (seed / 1024 + i * i) % 3)) }
+        if bytes::index_from(&data, &word, a.clone()) != slow_index(&data, &word, a.clone()) { return error("index_from") }
+        if bytes::index_of(&data, &word) != slow_index(&data, &word, 0) { return error("index_of") }
+        if bytes::word_at(&data, a.clone(), &word) != slow_word(&data, a.clone(), &word) { return error("word_at") }
+        lo := if a < 0 { 0 } else { a.clone() }
+        hi := if b > size { size.clone() } else { b.clone() }
+        part: list<byte>
+        for i := lo.clone(); i < hi; i = i + 1 { part.push(data[i.clone()].clone()) }
+        # Whoever else has the list keeps it as it was.
+        out := word.clone()
+        bytes::append(&mut out, &data, a.clone(), b.clone())
+        if out != word + part { return error("append") }
+        if bytes::slice(&data, a.clone(), b.clone()) != part { return error("slice") }
+        set: list<byte>
+        for i := 0; i < 256; i = i + 1 { set.push(if i == 97 || i == 66 { 0x01 } else { 0x00 }) }
+        from := if a < 0 { 0 } else { a.clone() }
+        end  := from.clone()
+        for end < size && (data[end.clone()] == 0x61 || data[end.clone()] == 0x42) { end = end + 1 }
+        if from > size { end = size.clone() }
+        if bytes::skip(&data, from, &set) != end { return error("skip") }
+        kept := data.clone()
+        bytes::reserve(&mut data, 1000)
+        data.push(0x7a)
+        if data.len() != size + 1 || kept.len() != size || data.slice(0, size) != kept { return error("reserve") }
+    }
+    # A list that map() has made holds its bytes in another way.
+    for size in [0, 1, 3, 300] {
+        numbers: list<int>
+        for i := 0; i < size; i = i + 1 { numbers.push(i.clone()) }
+        made := numbers.map(func(x: int) byte { return bits::low_byte(x) })
+        want: list<byte>
+        for i := 0; i < size; i = i + 1 { want.push(bits::low_byte(i.clone())) }
+        kept := made.clone()
+        buf  := bytes::Buffer{data: made.clone()}
+        bytes::write_str(&mut buf, "xyz")
+        bytes::write_bytes(&mut buf, &made)
+        if buf.data != want + "xyz".bytes() + want { return error("write to a list that map() made") }
+        bytes::reserve(&mut made, 1000)
+        if made != want { return error("reserve in a list that map() made") }
+        bytes::append(&mut made, &kept, 0, kept.len())
+        if made != want + want || kept != want { return error("append to a list that map() made") }
+    }
+    long: list<byte>
+    piece := "0123456789abcdef".bytes()
+    for i := 0; i < 100000; i = i + 1 { bytes::append(&mut long, &piece, 0, 16) }
+    if long.len() != 1600000 || long[1599999] != 0x66 { return error("many pieces") }
+    return io::print("ok")
+}
+'''
+
+
+def check_bytes(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, BYTES_PLEB, "bytes", tmp, [])
+    assert out.strip() == "ok", out
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2129,6 +2229,10 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. Byte lists
+        check_bytes(compiler, tmp)
+        print("  [ok] byte lists")
 
         elapsed = time.monotonic() - t0
         print(

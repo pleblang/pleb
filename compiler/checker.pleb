@@ -33,7 +33,7 @@ const function_buckets = 64
 
 # The host modules that only the bundled standard library may import.
 const host_modules = ["host/io", "host/process", "host/time", "host/hash", "host/json", "host/text",
-        "host/bits", "host/os", "host/net", "host/rand", "host/math", "host/task"]
+        "host/bits", "host/bytes", "host/os", "host/net", "host/rand", "host/math", "host/task"]
 
 type Node = (str, str, int, int, list<int>)
 type Unit = (str, str, int, int)
@@ -738,6 +738,12 @@ func exports(name: str) list<(str, str)> {
                 ("bit_and", "func(int, int) int"), ("bit_or", "func(int, int) int"),
                 ("bit_xor", "func(int, int) int"), ("shl", "func(int, int) int"),
                 ("shr", "func(int, int) int")]
+    } else if name == "host/bytes" {
+        rows = [("bytes_reserve", "func(&mut list<byte>, int) int"), ("bytes_append",
+                "func(&mut list<byte>, &list<byte>, int, int) int"),
+                ("bytes_index", "func(&list<byte>, &list<byte>, int) int"),
+                ("bytes_span", "func(&list<byte>, int, &list<byte>) int"),
+                ("bytes_same_fold", "func(&list<byte>, int, &list<byte>) bool")]
     } else if name == "host/os" {
         rows = [("env_get", "func(str) (opt<str>, err)"),
                 ("env_list", "func() (list<str>, err)"),
