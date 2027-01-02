@@ -212,6 +212,111 @@ func main() err {
 """
 
 
+def test_place_writes():
+    """In-place writes at every place shape, each with a second owner that must not change."""
+    return """import std/io
+
+struct Body {
+    pos:  list<float>,
+    mass: float,
+    live: bool,
+    tag:  byte,
+    raw:  list<byte>,
+    id:   int,
+    name: str,
+}
+
+func set_floats(xs: &mut list<float>, v: float) {
+    for i := 0; i < xs.len(); i = i + 1 { xs[i.clone()] = v.clone() + xs[i.clone()] }
+}
+
+func set_bytes(xs: &mut list<byte>, v: byte) {
+    for i := 0; i < xs.len(); i = i + 1 { xs[i.clone()] = v.clone() }
+}
+
+func edit(bodies: &mut list<Body>, at: int) {
+    bodies[at.clone()].pos[1] = 9.5
+    bodies[at.clone()].mass = bodies[at.clone()].mass * 2.0
+    bodies[at.clone()].live = false
+    bodies[at.clone()].tag = 0x2a
+    bodies[at.clone()].raw[0] = 0xfe
+    bodies[at.clone()].id = 9223372036854775807 + 1
+    bodies[at.clone()].id = bodies[at.clone()].id * 2
+    bodies[at].name = "edited" + "!"
+}
+
+func show(b: &Body) str {
+    return b.pos.to_str() + b.mass.to_str() + b.live.to_str() + b.tag.to_str() + b.raw.to_str() +
+            b.id.to_str() + b.name.clone()
+}
+
+func main() err {
+    one := Body{pos: [1.0, 2.0], mass: 3.5, live: true, tag: 0x01, raw: [0x01, 0x02], id: 7, name: "one"}
+    bodies := [one.clone(), one.clone()]
+    shared := bodies.clone()
+    edit(&mut bodies, 1)
+    edit(&mut bodies, 1)
+    fs: list<float> = [1.0, 2.0]
+    fs_old := fs.clone()
+    set_floats(&mut fs, 0.5)
+    bs: list<byte> = [0x01, 0x02]
+    bs_old := bs.clone()
+    set_bytes(&mut bs, 0x09)
+    ints: list<int> = [1, 2]
+    ints[0] = 9223372036854775807 + 2
+    ints[1] = ints[0].clone()
+    ints[0] = 5
+    grid: list<list<int>> = [[1], [2]]
+    row := grid[0].clone()
+    grid[0][0] = 8
+    flags: list<bool> = [true, false]
+    flags[1] = true
+    m := map<str, list<float>>{"k": [1.0]}
+    m_old := m.clone()
+    m["k"][0] = 4.0
+    out := show(&bodies[0]) + "|" + show(&bodies[1]) + "|" + show(&shared[1]) + "|" + show(&one) +
+            "|" + fs.to_str() + fs_old.to_str() + bs.to_str() + bs_old.to_str() + ints.to_str() +
+            grid.to_str() + row.to_str() + flags.to_str() + m.to_str() + m_old.to_str()
+    return io::print(out)
+}
+"""
+
+
+def assert_place_writes(stdout):
+    one = b"[1, 2]3.5true0x01[0x01, 0x02]7one"
+    edited = b"[1, 9.5]14false0x2a[0xfe, 0x02]18446744073709551616edited!"
+    lists = (
+        b"[1.5, 2.5][1, 2][0x09, 0x09][0x01, 0x02][5, 9223372036854775809]"
+        b"[[8], [2]][1][true, true]{k: [4]}{k: [1]}"
+    )
+    want = b"|".join([one, edited, one, one, lists]) + b"\n"
+    assert stdout == want, f"place_writes:\n  got  {stdout!r}\n  want {want!r}"
+
+
+def check_place_write_faults(pleb, env, work):
+    """A write outside the list stops the program the same way at every level."""
+    for kind, value in (("float", "1.5"), ("byte", "0x05"), ("str", '"x"')):
+        for index in ("2", "0 - 1", "9223372036854775807 + 1"):
+            faults = set()
+            for level in OPT_LEVELS:
+                src = work / "place_fault.pleb"
+                src.write_text(
+                    f"func put(xs: &mut list<{kind}>, at: int) {{ xs[at] = {value} }}\n\n"
+                    f"func main() err {{\n    xs: list<{kind}> = [{value}, {value}]\n"
+                    f"    put(&mut xs, {index})\n    return noerr\n}}\n",
+                    encoding="utf-8",
+                )
+                out = work / "place_fault"
+                build = run_cmd([str(pleb), "build", str(src), level, "--no-cache", "-o", str(out)], env=env, cwd=ROOT)
+                assert build.returncode == 0, build.stderr.decode(errors="replace")
+                run = run_cmd([str(out)], env=env, cwd=work)
+                faults.add((run.returncode, run.stdout, run.stderr))
+            assert len(faults) == 1, f"list<{kind}>[{index}]: {faults}"
+            code, _, message = faults.pop()
+            assert code != 0 and message, f"list<{kind}>[{index}] did not fault"
+    print("  [OK] place_write_faults (-O0 == -O1 == -O2)")
+
+
 def test_utf8_and_binary_io(work):
     target_path = str(work / "bin-roundtrip.dat")
     escaped_path = pleb_escape(target_path)
@@ -655,6 +760,11 @@ def main():
                 or (_ for _ in ()).throw(AssertionError(f"float_edge_cases bad stdout: {out!r}"))
             ),
         )
+        check_parity_case(
+            pleb, env, work, "place_writes", test_place_writes(),
+            check_fn=assert_place_writes,
+        )
+        check_place_write_faults(pleb, env, work)
         check_parity_case(
             pleb, env, work, "cow_rc_elision", test_cow_and_rc_elision(),
             check_fn=lambda out: (
