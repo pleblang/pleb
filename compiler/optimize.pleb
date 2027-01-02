@@ -92,14 +92,11 @@ func safe_i64_sub(a: int, b: int) (int, bool) {
     return a - b, true
 }
 
+# Products are exact because int is arbitrary precision, so compare the product
+# against the 64-bit range. A wider constant cannot be stored in an instruction.
 func safe_i64_mul(a: int, b: int) (int, bool) {
-    if a == 0 { return 0, true }
-    if b == 0 { return 0, true }
-    min_v := 0 - i64_max - 1
-    if a == -1 && b == min_v { return 0, false }
-    if b == -1 && a == min_v { return 0, false }
-    prod := a.clone() * b.clone()
-    if prod.clone() / b != a { return 0, false }
+    prod := a * b
+    if prod > i64_max || prod < 0 - i64_max - 1 { return 0, false }
     return prod, true
 }
 

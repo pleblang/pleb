@@ -129,6 +129,40 @@ func main() err {
 """
 
 
+CONST_PRODUCTS = [
+    (9223372036854775807, 4),
+    (9223372036854775807, -4),
+    (4611686018427387904, 2),
+    (-4611686018427387904, 2),
+    (4294967296, 4294967296),
+    (3037000500, 3037000500),
+    (-9223372036854775807, -9223372036854775807),
+    (3037000499, 3037000499),
+    (9223372036854775807, 0),
+]
+
+
+def test_constant_products():
+    lines = "\n".join(
+        f"    a{i} := {a}\n    b{i} := {b}\n    out = out + (a{i} * b{i}).to_str() + \"|\""
+        for i, (a, b) in enumerate(CONST_PRODUCTS)
+    )
+    return f"""import std/io
+
+func main() err {{
+    out := ""
+{lines}
+    return io::print(out)
+}}
+"""
+
+
+def check_constant_products(stdout):
+    expected = "".join(f"{a * b}|" for a, b in CONST_PRODUCTS)
+    if stdout != f"{expected}\n".encode("utf-8"):
+        raise AssertionError(f"constant products: expected {expected!r}, got {stdout!r}")
+
+
 def test_float_edge_cases():
     return """import std/io
 
@@ -647,6 +681,10 @@ def main():
                 out == expected_overflow
                 or (_ for _ in ()).throw(AssertionError(f"overflow_bignum bad stdout: {out!r}, expected {expected_overflow!r}"))
             ),
+        )
+        check_parity_case(
+            pleb, env, work, "constant_products", test_constant_products(),
+            check_fn=check_constant_products,
         )
         check_parity_case(
             pleb, env, work, "float_edge_cases", test_float_edge_cases(),
