@@ -261,7 +261,24 @@ th { background: var(--bg-panel); }
 .post-card p { margin: 6px 0 0; color: var(--muted); }
 blockquote { margin: 14px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--bg-panel); border-radius: 0 6px 6px 0; }
 blockquote p { margin: 0; }
+.nav-toggle { display: none; }
 @media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
+@media (max-width: 860px) {
+  header.topbar { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
+  header.topbar .brand { order: 1; margin-right: auto; }
+  header.topbar .spacer { display: none; }
+  #theme-toggle { order: 2; }
+  .nav-toggle { display: inline-block; order: 3; }
+  header.topbar input.search { display: none; order: 4; width: 100%; }
+  header.topbar nav { display: none; order: 5; width: 100%; gap: 8px 14px; padding: 8px 0 4px; border-top: 1px solid var(--border); }
+  header.topbar.nav-open input.search { display: block; }
+  header.topbar.nav-open nav { display: flex; }
+  .layout-3col { grid-template-columns: 1fr; }
+  .sidebar-left { position: static; max-height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
+  .main-content, .container { padding: 18px 16px; }
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  h1 { font-size: 26px; line-height: 1.25; }
+}
 """
 
 SEARCH_JS = """
@@ -292,6 +309,16 @@ function filterItems(inputId, selector) {
     sync();
   });
 })();
+(function() {
+  var header = document.getElementById("topbar");
+  var btn = document.getElementById("nav-toggle");
+  if (!header || !btn) return;
+  btn.addEventListener("click", function() {
+    var open = header.classList.toggle("nav-open");
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.textContent = open ? "Close" : "Menu";
+  });
+})();
 """
 
 
@@ -311,9 +338,9 @@ def page_shell(title: str, root_rel: str, body: str, active_nav: str = "") -> st
 <script>(function(){{try{{if(localStorage.getItem("pleb-theme")==="dark")document.documentElement.dataset.theme="dark";}}catch(e){{}}}})();</script>
 </head>
 <body>
-<header class="topbar">
+<header class="topbar" id="topbar">
   <a class="brand" href="{root_rel}index.html">Pleb</a>
-  <nav>
+  <nav id="site-nav">
     {nav_link("docs/index.html", "Docs", "docs")}
     {nav_link("docs/quickstart/index.html", "Quickstart", "quickstart")}
     {nav_link("docs/guide/index.html", "Guide", "guide")}
@@ -331,6 +358,7 @@ def page_shell(title: str, root_rel: str, body: str, active_nav: str = "") -> st
   <span class="spacer"></span>
   <input id="quick-search" class="search" type="search" placeholder="Search (press /)..." oninput="filterItems('quick-search', '.searchable')">
   <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle color theme">Dark</button>
+  <button id="nav-toggle" class="theme-btn nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false">Menu</button>
 </header>
 {body}
 <script>{SEARCH_JS}</script>
