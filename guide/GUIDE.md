@@ -224,11 +224,11 @@ func main() err {
 
 ## Standard library
 
-59 bundled `std/*` modules (326 Lean-replayed laws):
+59 bundled `std/*` modules (328 Lean-replayed laws):
 
 - Core: `std`, `std/io`, `std/process`, `std/list`, `std/map`, `std/sync`, `std/task`, `std/hash`, `std/math/bits`, `std/unicode`, `std/utf8`, `std/bytes`, `std/str`, `std/json`, `std/sort`, `std/slices`, `std/maps`, `std/heap`, `std/strconv`, `std/flag`, `std/time`, `std/fmt`, `std/path`, `std/os`, `std/bufio`, `std/log`, `std/math`, `std/math/rand`.
 - Networking, crypto, encodings, archives: `std/net` (TCP/UDP/poll on Linux and Windows; `epoll` and Unix sockets on Linux), `std/net/url`, `std/net/http`, `std/crypto/{rand,sha256,sha512,hmac,aes,chacha20,ed25519,p256,keys,tls}`, `std/encoding/{binary,hex,base64,csv,toml,json}`, `std/compress/{flate,zlib,gzip}`, `std/archive/{tar,zip}`.
-- Application and UI: `std/regexp` (Thompson NFA), `std/html`, `std/template`, `std/testing`, `std/image`, `std/image/png`, `std/window` (Linux X11 and headless RGBA).
+- Application and UI: `std/regexp` (Thompson NFA), `std/html`, `std/template`, `std/testing`, `std/image`, `std/image/png`, `std/window` (Linux X11, Windows, and headless RGBA).
 
 See `/pkg/` or run `pleb doc --std` for full signatures.
 

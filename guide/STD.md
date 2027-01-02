@@ -1,6 +1,6 @@
 # Standard library
 
-Pleb bundles 59 `std/*` modules with 326 Lean-replayed laws. Full API docs are at [`/pkg/`](https://pleblang.org/pkg/) and via `pleb doc --std`. On `v0.9`, `std/os` and `std/net` (TCP, UDP, `poll`, `http`, `tls`) work natively on `linux-x86_64` and `windows-x86_64` (with `macos-aarch64` and `macos-x86_64` Tier 1 landing in `v0.9.x` before `v1.0`); `epoll`, Unix-domain sockets, and X11 `window` remain Linux-only on Windows.
+Pleb bundles 59 `std/*` modules with 328 Lean-replayed laws. Full API docs are at [`/pkg/`](https://pleblang.org/pkg/) and via `pleb doc --std`. On `v0.9`, `std/os` and `std/net` (TCP, UDP, `poll`, `http`, `tls`) work natively on `linux-x86_64` and `windows-x86_64` (with `macos-aarch64` and `macos-x86_64` Tier 1 landing in `v0.9.x` before `v1.0`); `epoll` and Unix-domain sockets are Linux-only.
 
 ## `std` (prelude)
 

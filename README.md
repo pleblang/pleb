@@ -71,13 +71,13 @@ pleb fmt clamp.pleb
 
 | Release | Targets & Focus | Notes |
 | --- | --- | --- |
-| `v0.9` (current) | `linux-x86_64`, `windows-x86_64` | Tier 1 native self-hosted builds, `std/os`, `std/net` (Linux syscalls / Winsock2), `std/net/http`, `std/crypto/tls`, `std/task`, `pleb test`. Linux-only `epoll`, Unix sockets, and X11 `window` return unsupported errors on Windows. |
+| `v0.9` (current) | `linux-x86_64`, `windows-x86_64` | Tier 1 native self-hosted builds, `std/os`, `std/net` (Linux syscalls / Winsock2), `std/net/http`, `std/crypto/tls`, `std/task`, `pleb test`. Linux-only `epoll` and Unix sockets return unsupported errors on Windows. |
 | `v0.9.x` (pre-`v1.0`) | `macos-aarch64`, `macos-x86_64`, deterministic `--vm` | Promoting macOS Mach-O64 targets to Tier 1 native CI before `v1.0`, plus further deterministic IR VM (`--vm`) optimizations so deterministic execution, `check law`, and loop `invariant` enforcement layer cleanly on top of Lean-replayed `law`s. |
 | `v1.0` (planned) | `linux-aarch64`, unboxed containers | Promoting `linux-aarch64` (cross-emitter in-tree today) to Tier 1 native CI, unboxed numeric/struct containers, and `v1.0` language/stdlib stability. |
 
 ## Standard library and tooling
 
-The compiler bundles 59 `std/*` modules with 326 Lean-replayed laws covering I/O, OS descriptors and environment, TCP/UDP/poll sockets (plus Linux `epoll`), HTTP/1.1, TLS 1.3, SHA-256/512, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519/Ed25519, P-256, PEM keys, JSON/CSV/TOML/binary/hex/base64, DEFLATE/zlib/gzip, tar/zip, Thompson NFA `regexp`, HTML/templates, cooperative `std/task`, `std/sync`, `std/testing`, PNG, and X11/headless `window`.
+The compiler bundles 59 `std/*` modules with 328 Lean-replayed laws covering I/O, OS descriptors and environment, TCP/UDP/poll sockets (plus Linux `epoll`), HTTP/1.1, TLS 1.3, SHA-256/512, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519/Ed25519, P-256, PEM keys, JSON/CSV/TOML/binary/hex/base64, DEFLATE/zlib/gzip, tar/zip, Thompson NFA `regexp`, HTML/templates, cooperative `std/task`, `std/sync`, `std/testing`, PNG, and `window` (X11, Win32, headless).
 
 Module management uses `pleb.toml` v2, `pleb.sum` (`h1:` tree hashes and `laws:` attestations), Minimal Version Selection, `pleb init`, `pleb get`, `pleb mod {tidy,verify,vendor,graph,why}`, offline `vendor/`, and `tools/pleb-proxy/`.
 
@@ -92,7 +92,7 @@ For editors and automation, the compiler includes `pleb lsp` over stdio, `--form
 ## Examples
 
 - [`examples/web-server/`](examples/web-server/main.pleb): Linux `epoll` HTTP/1.1, JSON, SSE, and gzip server with a `FROM scratch` [`Dockerfile`](examples/web-server/Dockerfile).
-- [`examples/2d-game/`](examples/2d-game/main.pleb): 2D arena game over Linux X11 or `--headless` RGBA PNG output.
+- [`examples/2d-game/`](examples/2d-game/main.pleb): 2D arena game in a Linux X11 or Windows window, or `--headless` RGBA PNG output.
 - [`pleblang/pleb-examples`](https://github.com/pleblang/pleb-examples): standalone example tracks including Lean certificate replay.
 
 ## Docs and related repos

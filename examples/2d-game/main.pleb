@@ -1,6 +1,6 @@
 # Flagship Pleb Example 2: Real-Time 60+ FPS 2D Arena Action Game (`pleb-arena`).
 # Features:
-#   - Native Linux X11 core protocol windowing (`std/window`) + deterministic `--headless` mode
+#   - Native X11 or Win32 windowing (`std/window`) + deterministic `--headless` mode
 #   - Pre-baked RGBA tilemap arena + sprite/bullet/particle rendering (`std/image`, `std/image/png`)
 #   - Fixed-timestep float physics (`std/math` sin/cos/atan2/sqrt) & seeded RNG (`std/math/rand`)
 #   - Lean-replayed AABB collision, clamping, wave/score monotonicity & spatial-grid laws

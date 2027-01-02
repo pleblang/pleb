@@ -423,7 +423,7 @@ func image_for_target_with_opts(graph: Graph, target: str, opts: OptConfig) (lis
     if os == "windows" {
         text_len := 0
         for block in blocks.clone() { text_len = text_len + block.1.len() }
-        pe_meta, pe_err := pe::data_blocks(text_len.clone())
+        pe_meta, pe_err := pe::data_blocks(text_len.clone(), pe::uses_windowing(&blocks))
         if pe_err != noerr { return [], pe_err }
         extra, idt_rva, idt_size, iat_rva, iat_size := pe_meta
         pad_len := extra[0].1.len()

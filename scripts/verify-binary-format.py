@@ -48,7 +48,7 @@ def verify_elf_a64(path):
     print(f"OK linux-aarch64 ELF64: {len(data):,} bytes, static e_machine=183")
 
 
-def verify_pe32plus(path):
+def verify_pe32plus(path, windowing=False):
     data = path.read_bytes()
     assert data[:2] == b"MZ", "missing MZ header"
     lfanew = struct.unpack_from("<I", data, 0x3C)[0]
@@ -124,6 +124,8 @@ def verify_pe32plus(path):
         dlls[dll_name] = funcs
 
     expected_dlls = {"KERNEL32.dll", "WS2_32.dll", "api-ms-win-core-synch-l1-2-0.dll", "bcrypt.dll"}
+    if windowing:
+        expected_dlls |= {"USER32.dll", "GDI32.dll"}
     assert set(dlls.keys()) == expected_dlls, f"unexpected DLLs: {dlls.keys()}"
     for req in (
         "VirtualAlloc",
@@ -324,6 +326,16 @@ def verify_macho(path, expected_cpu, expected_page, is_x64):
     print(f"OK {label} Mach-O64: {len(data):,} bytes, {imp_count} chained binds, {n_code} SHA-256 code-sig pages verified")
 
 
+WINDOWED_SOURCE = """import std/window
+
+func main() err {
+    win, problem := window::open("t", 64, 48, false)
+    if problem != noerr { return problem }
+    return window::close(&mut win)
+}
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("compiler", type=Path)
@@ -354,6 +366,15 @@ def main():
                 return 1
         verify_elf_a64(targets[0][1])
         verify_pe32plus(targets[1][1])
+        # Only programs that open windows import the window system.
+        win_src = tmp_path / "windowed.pleb"
+        win_exe = tmp_path / "windowed.exe"
+        win_src.write_text(WINDOWED_SOURCE, encoding="utf-8")
+        subprocess.run(
+            [str(compiler), "windows-x86_64", str(win_src), str(win_exe)],
+            cwd=ROOT, capture_output=True, text=True, timeout=300, check=True,
+        )
+        verify_pe32plus(win_exe, windowing=True)
         verify_macho(targets[2][1], 0x0100000C, 16384, is_x64=False)
         verify_macho(targets[3][1], 0x01000007, 4096, is_x64=True)
     return 0
