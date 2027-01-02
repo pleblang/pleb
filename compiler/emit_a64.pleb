@@ -46,6 +46,7 @@ const tag_thread  = 17
 
 const cond_eq = 0
 const cond_ne = 1
+const cond_hs = 2
 const cond_mi = 4
 const cond_vs = 6
 const cond_hi = 8
@@ -585,6 +586,18 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             assign(asm, &types, a.clone(), false)
             fcache_evict(&mut fcache, a)
         } else if op == "store-ref" {
+            # A scalar holds no reference, and neither does the value it replaces.
+            value_type := types[b.clone()].clone()
+            if value_type.starts_with("~") { value_type = value_type.slice(1, value_type.len()) }
+            if types[a.clone()] == "&mut " + value_type.clone() &&
+                    (value_type == "float" || value_type == "byte" || value_type == "bool") {
+                a64::load(asm, x9, x29, payload_offset(a))
+                load_value(asm, x0, x1, b)
+                a64::store(asm, x9, 0, x0)
+                a64::store(asm, x9, 8, x1)
+                fcache_clear(&mut fcache)
+                continue
+            }
             # Retain the new value, release the cell's old value, then store.
             load_value(asm, x0, x1, b.clone())
             a64::call(asm, "rt.retain")
@@ -696,6 +709,10 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             if text.starts_with(runtime.clone()) {
                 fast = math_fast(asm, &types, text.slice(runtime.len(), text.len()), b.clone(),
                         c.clone(), &operands, uid.clone() + ".slow")
+                if fast == 0 && place_fast(asm, &types, text.slice(runtime.len(), text.len()),
+                        b.clone(), &operands, uid.clone() + ".slow") {
+                    fast = 1
+                }
             }
             if fast == 2 {
                 fcache_evict(&mut fcache, b)
@@ -825,6 +842,65 @@ func math_fast(
         return 1
     }
     return 0
+}
+
+# One step of an in-place update: the place of a field or list element, or a
+# byte stored in a packed list. The inline code handles a cell whose object
+# has one reference, which `unique` returns as it is. A shared object, a map,
+# a big index or an index out of bounds goes to `slow`, where the caller emits
+# the runtime call. Returns whether anything was emitted.
+func place_fast(
+    asm:      &mut Asm,
+    types:    &list<str>,
+    routine:  str,
+    b:        int,
+    operands: &list<int>,
+    slow:     str
+) bool {
+    if checked_storage == 1 { return false }
+    is_field := routine == "place_field" && operands.len() == 2
+    is_index := routine == "place_index" && operands.len() == 2
+    is_byte  := routine == "bytes_set" && operands.len() == 3
+    if !is_field && !is_index && !is_byte { return false }
+    cell := operands[0].clone()
+    key  := operands[1].clone()
+    a64::load(asm, x9, x29, payload_offset(cell))
+    if !is_field {
+        a64::load(asm, x10, x9, 0)
+        a64::cmp_imm(asm, x10, tag_list)
+        a64::branch(asm, cond_ne, slow.clone())
+        a64::load(asm, x10, x29, tag_offset(key.clone()))
+        a64::cmp_imm(asm, x10, tag_int)
+        a64::branch(asm, cond_ne, slow.clone())
+    }
+    a64::load(asm, x1, x9, 8)
+    a64::load(asm, x10, x1, 0)
+    a64::cmp_imm(asm, x10, 1)
+    a64::branch(asm, cond_ne, slow.clone())
+    a64::load(asm, x11, x29, payload_offset(key))
+    if !is_field {
+        # Unsigned, so a negative index is out of bounds too.
+        a64::load(asm, x10, x1, 8)
+        a64::cmp(asm, x11, x10)
+        a64::branch(asm, cond_hs, slow.clone())
+    }
+    if is_byte {
+        a64::load(asm, x10, x1, 24)
+        a64::cmp_imm(asm, x10, 1)
+        a64::branch(asm, cond_ne, slow)
+        a64::add(asm, x1, x1, x11)
+        a64::load(asm, x12, x29, payload_offset(operands[2].clone()))
+        a64::store_byte(asm, x1, 32, x12)
+        return true
+    }
+    if is_index {
+        a64::lsl_imm(asm, x11, x11, 4)
+        a64::add_imm(asm, x11, 32)
+    }
+    a64::add(asm, x1, x1, x11)
+    a64::set(asm, x0, tag_ref)
+    assign(asm, types, b, true)
+    return true
 }
 
 # Push a frame word as an int argument: tag_int at [sp], word at [sp+8].

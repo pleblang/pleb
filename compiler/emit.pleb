@@ -610,6 +610,18 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             assign(asm, &types, a.clone(), false)
             fcache_evict(&mut fcache, a)
         } else if op == "store-ref" {
+            # A scalar holds no reference, and neither does the value it replaces.
+            value_type := at_str(&types, b.clone())
+            if value_type.starts_with("~") { value_type = value_type.slice(1, value_type.len()) }
+            if at_str(&types, a.clone()) == "&mut " + value_type.clone() &&
+                    (value_type == "float" || value_type == "byte" || value_type == "bool") {
+                x86::load(asm, rcx, rbp, payload_offset(a))
+                load_value(asm, rax, rdx, b)
+                x86::store(asm, rcx, 0, rax)
+                x86::store(asm, rcx, 8, rdx)
+                fcache_clear(&mut fcache)
+                continue
+            }
             # Retain the new value, release the cell's old value, then store.
             load_value(asm, rdi, rsi, b.clone())
             x86::call(asm, "rt.retain")
@@ -725,6 +737,10 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             if text.starts_with(runtime.clone()) {
                 fast = math_fast(asm, &types, text.slice(runtime.len(), text.len()), b.clone(),
                         c.clone(), &operands, uid.clone() + ".slow")
+                if fast == 0 && place_fast(asm, &types, text.slice(runtime.len(), text.len()),
+                        b.clone(), &operands, uid.clone() + ".slow") {
+                    fast = 1
+                }
             }
             if fast == 2 {
                 fcache_evict(&mut fcache, b)
@@ -849,6 +865,65 @@ func math_fast(
         return 1
     }
     return 0
+}
+
+# One step of an in-place update: the place of a field or list element, or a
+# byte stored in a packed list. The inline code handles a cell whose object
+# has one reference, which `unique` returns as it is. A shared object, a map,
+# a big index or an index out of bounds goes to `slow`, where the caller emits
+# the runtime call. Returns whether anything was emitted.
+func place_fast(
+    asm:      &mut Asm,
+    types:    &list<str>,
+    routine:  str,
+    b:        int,
+    operands: &list<int>,
+    slow:     str
+) bool {
+    if checked_storage == 1 { return false }
+    is_field := routine == "place_field" && operands.len() == 2
+    is_index := routine == "place_index" && operands.len() == 2
+    is_byte  := routine == "bytes_set" && operands.len() == 3
+    if !is_field && !is_index && !is_byte { return false }
+    cell := at_int(operands, 0)
+    key  := at_int(operands, 1)
+    x86::load(asm, rcx, rbp, payload_offset(cell))
+    if !is_field {
+        x86::load(asm, r9, rcx, 0)
+        x86::cmp_imm(asm, r9, tag_list)
+        x86::branch(asm, cc_ne, slow.clone())
+        x86::load(asm, r9, rbp, tag_offset(key.clone()))
+        x86::cmp_imm(asm, r9, tag_int)
+        x86::branch(asm, cc_ne, slow.clone())
+    }
+    x86::load(asm, rdx, rcx, 8)
+    x86::load(asm, r9, rdx, 0)
+    x86::cmp_imm(asm, r9, 1)
+    x86::branch(asm, cc_ne, slow.clone())
+    x86::load(asm, r8, rbp, payload_offset(key))
+    if !is_field {
+        # Unsigned, so a negative index is out of bounds too.
+        x86::load(asm, r9, rdx, 8)
+        x86::cmp(asm, r8, r9)
+        x86::branch(asm, cc_ae, slow.clone())
+    }
+    if is_byte {
+        x86::load(asm, r9, rdx, 24)
+        x86::cmp_imm(asm, r9, 1)
+        x86::branch(asm, cc_ne, slow)
+        x86::add(asm, rdx, r8)
+        x86::load(asm, rsi, rbp, payload_offset(at_int(operands, 2)))
+        x86::store_byte(asm, rdx, 32, rsi)
+        return true
+    }
+    if is_index {
+        x86::shift_left_imm(asm, r8, 4)
+        x86::add_imm(asm, r8, 32)
+    }
+    x86::add(asm, rdx, r8)
+    x86::set(asm, rax, tag_ref)
+    assign(asm, types, b, true)
+    return true
 }
 
 # Push a frame word as an int argument: its payload word, then the int tag.
