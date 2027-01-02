@@ -26,6 +26,7 @@ import argparse
 import concurrent.futures
 import gzip
 import math
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -1304,6 +1305,166 @@ def check_net_limits(program: Path) -> None:
                 s.close()
 
 
+SHARED_FD_PLEB = r'''
+import std/io
+import std/net
+import std/sync
+import std/task
+import std/time
+
+func listener() (net::TcpListener, err) { return net::listen_tcp("127.0.0.1", 0) }
+
+func reader(c: net::TcpConn, out: channel<str>) err {
+    data, e := net::tcp_read(&c, 10)
+    if e != noerr { return e }
+    return out.send("read " + data.len().to_str())
+}
+
+func writer(c: net::TcpConn, size: int, out: channel<str>) err {
+    all: list<byte>
+    for all.len() < size { all.push(0x41) }
+    e := net::tcp_write_all(&c, &all)
+    if e != noerr { return e }
+    return out.send("wrote")
+}
+
+# On a thread of its own: reads all that the writer sends, and answers then.
+func peer(c: net::TcpConn, size: int) err {
+    e1 := time::sleep(time::ms(200))
+    if e1 != noerr { return e1 }
+    got := 0
+    for got < size {
+        data, e2 := net::tcp_read(&c, 1000000)
+        if e2 != noerr { return e2 }
+        got = got + data.len()
+    }
+    n, e3 := net::tcp_write(&c, "hello".bytes())
+    return e3
+}
+
+func taker(l: net::TcpListener, out: channel<str>) err {
+    c, e := net::accept(&l)
+    if e != noerr { return e }
+    return out.send("took")
+}
+
+func waiter(fd: int, ms: int, out: channel<str>) err {
+    began, e1 := time::monotonic_ns()
+    if e1 != noerr { return e1 }
+    came, e2 := net::poll_fd(fd, net::poll_in(), ms.clone())
+    if e2 != noerr { return e2 }
+    ended, e3 := time::monotonic_ns()
+    if e3 != noerr { return e3 }
+    took := (ended - began) / 1000000
+    if came == 0 && took < ms - 5 { return out.send("too early") }
+    return out.send(if came == 0 { "over" } else { "came" })
+}
+
+func ticker(out: channel<int>) err {
+    for i := 0; i < 20; i = i + 1 {
+        e1 := time::sleep(time::ms(10))
+        if e1 != noerr { return e1 }
+        e2 := out.send(i.clone())
+        if e2 != noerr { return e2 }
+    }
+    return noerr
+}
+
+func expect(out: &channel<str>, want: list<str>) err {
+    got: list<str>
+    for i := 0; i < want.len(); i = i + 1 {
+        text, e := out.recv()
+        if e != noerr { return e }
+        got.push(text)
+    }
+    for text in want {
+        if !got.contains(text.clone()) { return error("no '%s' among %s", text, got.len().to_str()) }
+    }
+    return noerr
+}
+
+func all() err {
+    out := sync::channel<str>(100)
+    # One task reads from a connection while another writes to it, until neither can go on at once.
+    l, e1 := listener()
+    if e1 != noerr { return e1 }
+    a, e2 := net::dial_tcp("127.0.0.1", l.port.clone())
+    if e2 != noerr { return e2 }
+    b, e3 := net::accept(&l)
+    if e3 != noerr { return e3 }
+    p := sync::spawn(peer, b, 20000000)
+    r := task::spawn(reader, a.clone(), out.clone())
+    task::yield_now()
+    w := task::spawn(writer, a.clone(), 20000000, out.clone())
+    e4 := expect(&out, ["wrote", "read 5"])
+    if e4 != noerr { return e4 }
+    e5 := p.join()
+    if e5 != noerr { return e5 }
+    # Several wait for one listener. Each connection goes to one of them, and the rest go on waiting without holding up
+    # the worker.
+    for i := 0; i < 5; i = i + 1 { h := task::spawn(taker, l.clone(), out.clone()) }
+    e6 := time::sleep(time::ms(50))
+    if e6 != noerr { return e6 }
+    ticks := sync::channel<int>(100)
+    conns: list<net::TcpConn>
+    c1, e7 := net::dial_tcp("127.0.0.1", l.port.clone())
+    if e7 != noerr { return e7 }
+    conns.push(c1)
+    h := task::spawn(ticker, ticks.clone())
+    e8 := h.join()
+    if e8 != noerr { return e8 }
+    if ticks.len() != 20 || out.len() != 1 { return error("after one connection: %d ticks, %d took it", ticks.len(), out.len()) }
+    for i := 0; i < 4; i = i + 1 {
+        c, e9 := net::dial_tcp("127.0.0.1", l.port.clone())
+        if e9 != noerr { return e9 }
+        conns.push(c)
+    }
+    e10 := expect(&out, ["took", "took", "took", "took", "took"])
+    if e10 != noerr { return e10 }
+    # Each has a time of its own, and what comes wakes all that still wait.
+    fd := a.fd.clone()
+    for ms in [30, 60, 5000, 5000] { h2 := task::spawn(waiter, fd.clone(), ms, out.clone()) }
+    e11 := expect(&out, ["over", "over"])
+    if e11 != noerr { return e11 }
+    return noerr
+}
+
+func late() err {
+    out := sync::channel<str>(100)
+    l, e1 := listener()
+    if e1 != noerr { return e1 }
+    for ms in [5000, 30, 5000, 5000] { h := task::spawn(waiter, l.fd.clone(), ms, out.clone()) }
+    e2 := time::sleep(time::ms(100))
+    if e2 != noerr { return e2 }
+    c, e3 := net::dial_tcp("127.0.0.1", l.port.clone())
+    if e3 != noerr { return e3 }
+    return expect(&out, ["over", "came", "came", "came"])
+}
+
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    h2 := task::spawn(late)
+    e2 := h2.join()
+    if e2 != noerr { return e2 }
+    return io::print("ok")
+}
+'''
+
+
+def check_shared_fd(compiler: Path, tmp: Path) -> None:
+    """Tasks that wait for the same descriptor, with as many workers as there are processors and with one."""
+    program = build(compiler, SHARED_FD_PLEB, "shared_fd", tmp)
+    for one in (False, True):
+        def pin() -> None:
+            if one and hasattr(os, "sched_setaffinity"):
+                os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+
+        r = subprocess.run([str(program)], capture_output=True, text=True, timeout=60, preexec_fn=pin)
+        assert r.returncode == 0 and r.stdout.strip() == "ok", (one, r.stdout, r.stderr)
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2129,6 +2290,10 @@ def main() -> int:
         # 7. Cooperative M:N tasks (std/task)
         out7 = check_task(compiler, tmp)
         print(f"  [ok] std/task ({out7})")
+
+        # 8. Tasks that wait for the same descriptor
+        check_shared_fd(compiler, tmp)
+        print("  [ok] tasks waiting for one descriptor")
 
         elapsed = time.monotonic() - t0
         print(
