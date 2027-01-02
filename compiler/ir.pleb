@@ -97,6 +97,7 @@ struct Source {
     type_map:        map<str, str>,
     module_prefixes: list<str>,
     module_locals:   list<map<str, int>>,
+    emit_invariants: bool,
 }
 
 # Queued synthesized function: (label, kind, params, results, node_id, detail).
@@ -210,6 +211,21 @@ func lookup(ctx: &mut Lowering, name: str) opt<int> {
 # Release the temporaries created since `start`.
 func clear_temps(ctx: &mut Lowering, start: int) {
     for slot := start.clone(); slot < ctx.types.len(); slot = slot + 1 {
+        if ctx.pinned[slot.clone()].clone() { continue }
+        type_name := ctx.types[slot.clone()].clone()
+        if type_name == "int" || type_name == "bool" || type_name == "byte" || type_name ==
+                "float" ||
+                type_name.starts_with("func(") || type_name.starts_with("~") ||
+                type_name.starts_with("&") {
+            continue
+        }
+        emit(ctx, "clear", slot.clone(), 0, 0, "", [])
+    }
+}
+
+func clear_temps_range(ctx: &mut Lowering, start: int, stop: int) {
+    limit := if stop < ctx.types.len() { stop } else { ctx.types.len() }
+    for slot := start.clone(); slot < limit; slot = slot + 1 {
         if ctx.pinned[slot.clone()].clone() { continue }
         type_name := ctx.types[slot.clone()].clone()
         if type_name == "int" || type_name == "bool" || type_name == "byte" || type_name ==
@@ -2517,7 +2533,8 @@ func source_with_imports(
             imports: module.4.clone(), module: index, infos: infos.clone(), runtime: runtime,
             is_runtime: is_runtime, structs: structs, choices: choices, constants: constants,
             std_modules: std_modules.clone(), type_map: type_map.clone(),
-            module_prefixes: module_prefixes.clone(), module_locals: module_locals.clone()}
+            module_prefixes: module_prefixes.clone(), module_locals: module_locals.clone(),
+            emit_invariants: false}
 }
 
 # Whether every path through a statement list ends in a return, following
@@ -2596,6 +2613,104 @@ func function(
             strings, synth)
 }
 
+func leading_invariants(src: &Source, block_id: int) list<int> {
+    out: list<int>
+    if !src.emit_invariants { return out }
+    if block_id < 0 || block_id >= src.nodes.len() { return out }
+    blk := src.nodes[block_id].clone()
+    if blk.0 != "block" { return out }
+    for cid in blk.4 {
+        if cid >= 0 && cid < src.nodes.len() && src.nodes[cid.clone()].0 == "invariant" {
+            out.push(cid)
+        } else {
+            break
+        }
+    }
+    return out
+}
+
+func node_refs_any(nodes: &list<Node>, root: int, banned: &list<str>) bool {
+    if banned.len() == 0 { return false }
+    stack: list<int> = [root]
+    for stack.len() > 0 {
+        top := stack.pop()
+        if top.is_some {
+            nid := top.value
+            if nid < 0 || nid >= nodes.len() { continue }
+            item := nodes[nid].clone()
+            if item.0 == "name" && banned.contains(item.1.clone()) { return true }
+            for child in item.4 { stack.push(child) }
+        } else {
+            break
+        }
+    }
+    return false
+}
+
+func emit_invariant_checks(
+    ctx:     &mut Lowering,
+    src:     &Source,
+    strings: &mut list<str>,
+    inv_ids: &list<int>
+) err {
+    if !src.emit_invariants || inv_ids.len() == 0 { return noerr }
+    for inv_id in inv_ids.clone() {
+        inv_node := src.nodes[inv_id.clone()].clone()
+        if inv_node.4.len() == 0 { continue }
+        start := ctx.types.len()
+        slot, ty, problem := expression(ctx, src, strings, inv_node.4[0].clone(), "bool")
+        if problem != noerr { return problem }
+        inv_s := inv_node.2.clone()
+        inv_e := inv_node.3.clone()
+        emit(ctx, "invariant", slot, inv_s.clone(), inv_e,
+                "loop invariant at byte " + inv_s.to_str(), [])
+        clear_temps(ctx, start)
+    }
+    return noerr
+}
+
+func lower_check_law(
+    src:     &Source,
+    root:    int,
+    strings: &mut list<str>,
+    synth:   &mut list<SynthFn>
+) (Function, err) {
+    item := src.nodes[root.clone()].clone()
+    empty: Function = ("", 0, 0, 0, [], [])
+    binders: list<int>
+    goal := -1
+    for cid in item.4.clone() {
+        if src.nodes[cid.clone()].0 == "parameter" {
+            binders.push(cid)
+        } else if goal < 0 {
+            goal = cid
+        }
+    }
+    if goal < 0 { return empty, error("check law %s is missing a goal expression", item.1) }
+    params: list<str>
+    ctx := Lowering{code: [], types: [], pinned: [], names: [], marks: [], loops: [], labels: 0,
+            prefix: label_name(src.module.clone(), "__check_law_" + item.1.clone()),
+            results: ["bool"], walks: [], synth: []}
+    for b_id in binders {
+        bnode := src.nodes[b_id].clone()
+        ty    := ""
+        if bnode.4.len() > 0 {
+            ann := src.annotations.get(bnode.4[0].clone())
+            if ann.is_some { ty = ann.value }
+        }
+        if ty == "" { return empty, error("check law %s binder %s missing type", item.1, bnode.1) }
+        params.push(ty.clone())
+        slot := new_slot(&mut ctx, ty)
+        declare(&mut ctx, bnode.1, slot)
+    }
+    slot, ty, problem := expression(&mut ctx, src, strings, goal, "bool")
+    if problem != noerr { return empty, problem }
+    emit(&mut ctx, "return", 0, 0, 0, "", [slot])
+    for sitem in ctx.synth { synth.push(sitem) }
+    return (ctx.prefix.clone(), params.len(), 1, ctx.types.len(), ctx.code.clone(),
+            ctx.types.clone()), noerr
+}
+
 func lower_body(
     src:     &Source,
     root:    int,
@@ -2640,6 +2755,12 @@ func lower_body(
             clear_temps(&mut ctx, id)
             continue
         }
+        if action == "clear-range" {
+            stop_opt := text.to_int()
+            stop     := if stop_opt.is_some { stop_opt.value } else { ctx.types.len() }
+            clear_temps_range(&mut ctx, id, stop)
+            continue
+        }
         if action == "scope-end" {
             mark := ctx.marks.pop()
             if mark.is_some { ctx.names = ctx.names.slice(0, mark.value) }
@@ -2671,6 +2792,9 @@ func lower_body(
             step  := new_label(&mut ctx)
             after := new_label(&mut ctx)
             emit(&mut ctx, "label", 0, 0, 0, top.clone(), [])
+            invs    := leading_invariants(src, node.4[3].clone())
+            inv_err := emit_invariant_checks(&mut ctx, src, strings, &invs)
+            if inv_err != noerr { return empty, inv_err }
             condition := node.4[1].clone()
             if src.nodes[condition.clone()].0.clone() != "omitted" {
                 slot, type_name, problem := expression(&mut ctx, src, strings, condition, "bool")
@@ -2688,6 +2812,9 @@ func lower_body(
             tasks.push(("label", 0, step.clone()))
             tasks.push(("stmt", node.4[3].clone(), ""))
             tasks.push(("loop-push", 0, after + " " + step))
+            continue
+        }
+        if kind == "invariant" {
             continue
         }
         if kind == "block" {
@@ -2840,15 +2967,16 @@ func lower_body(
             slot, type_name, problem := expression(&mut ctx, src, strings, node.4[0].clone(),
                     "bool")
             if problem != noerr { return empty, problem }
-            yes   := new_label(&mut ctx)
-            no    := new_label(&mut ctx)
-            after := new_label(&mut ctx)
+            cond_end := ctx.types.len()
+            yes      := new_label(&mut ctx)
+            no       := new_label(&mut ctx)
+            after    := new_label(&mut ctx)
             emit(&mut ctx, "branch", slot, 0, 0, yes.clone() + " " + no.clone(), [])
             emit(&mut ctx, "label", 0, 0, 0, yes, [])
-            clear_temps(&mut ctx, start.clone())
+            clear_temps_range(&mut ctx, start.clone(), cond_end.clone())
             tasks.push(("label", 0, after.clone()))
             if node.4.len() > 2 { tasks.push(("stmt", node.4[2].clone(), "")) }
-            tasks.push(("clear", start, ""))
+            tasks.push(("clear-range", start, cond_end.to_str()))
             tasks.push(("label", 0, no))
             tasks.push(("jump", 0, after))
             tasks.push(("stmt", node.4[1].clone(), ""))
@@ -2866,6 +2994,9 @@ func lower_body(
                 body  := new_label(&mut ctx)
                 after := new_label(&mut ctx)
                 emit(&mut ctx, "label", 0, 0, 0, top.clone(), [])
+                invs    := leading_invariants(src, node.4[node.4.len() - 1].clone())
+                inv_err := emit_invariant_checks(&mut ctx, src, strings, &invs)
+                if inv_err != noerr { return empty, inv_err }
                 if node.4.len() == 2 {
                     slot, type_name, problem := expression(&mut ctx, src, strings,
                             node.4[0].clone(), "bool")
@@ -2977,6 +3108,18 @@ func range_loop(
     collection := new_slot(ctx, value_type.clone())
     emit(ctx, "copy", collection.clone(), value, 0, "", [])
     ctx.pinned[collection.clone()] = true
+    all_invs := leading_invariants(src, block.clone())
+    banned: list<str>
+    for nid in names.clone() { banned.push(src.nodes[nid].1.clone()) }
+    outer_invs: list<int>
+    for inv_id in all_invs.clone() {
+        inv_expr := src.nodes[inv_id.clone()].4[0].clone()
+        if !node_refs_any(&src.nodes, inv_expr, &banned) {
+            outer_invs.push(inv_id)
+        }
+    }
+    entry_inv_err := emit_invariant_checks(ctx, src, strings, &outer_invs)
+    if entry_inv_err != noerr { return entry_inv_err }
     if value_type.starts_with("channel<") {
         elem  := inner_type(value_type, "channel<")
         start := ctx.types.len()
@@ -2995,6 +3138,8 @@ func range_loop(
             emit(ctx, "const", unit_slot.clone(), tag_unit, 0, "", [])
             declare(ctx, src.nodes[names[1].clone()].1.clone(), unit_slot)
         }
+        iter_inv_err := emit_invariant_checks(ctx, src, strings, &all_invs)
+        if iter_inv_err != noerr { return iter_inv_err }
         tasks.push(("scope-end", 0, ""))
         tasks.push(("clear", start, ""))
         tasks.push(("label", 0, after.clone()))
@@ -3028,6 +3173,8 @@ func range_loop(
                 pos.clone()])
         declare(ctx, src.nodes[names[0].clone()].1.clone(), key.clone())
         if names.len() > 1 { declare(ctx, src.nodes[names[1].clone()].1.clone(), key + 1) }
+        iter_inv_err := emit_invariant_checks(ctx, src, strings, &all_invs)
+        if iter_inv_err != noerr { return iter_inv_err }
         tasks.push(("scope-end", 0, ""))
         tasks.push(("clear", start, ""))
         tasks.push(("label", 0, after.clone()))
@@ -3064,6 +3211,8 @@ func range_loop(
         emit(ctx, "copy", position.clone(), counter.clone(), 0, "", [])
         declare(ctx, src.nodes[names[1].clone()].1.clone(), position)
     }
+    iter_inv_err := emit_invariant_checks(ctx, src, strings, &all_invs)
+    if iter_inv_err != noerr { return iter_inv_err }
     tasks.push(("scope-end", 0, ""))
     tasks.push(("clear", start, ""))
     tasks.push(("label", 0, after.clone()))
@@ -3126,15 +3275,69 @@ func module_functions_with_imports(
     module_prefixes: &list<str>,
     module_locals:   &list<map<str, int>>
 ) (list<Function>, err) {
+    return module_functions_with_imports_opts(module, infos, index, strings, runtime, is_runtime,
+            std_modules, ext_structs, ext_choices, type_map, module_prefixes, module_locals, false,
+            false)
+}
+
+func module_functions_with_imports_vm(
+    module:          &Module,
+    infos:           &list<map<str, FunctionInfo>>,
+    index:           int,
+    strings:         &mut list<str>,
+    runtime:         str,
+    std_modules:     &map<str, int>,
+    ext_structs:     &map<str, list<Field>>,
+    ext_choices:     &map<str, list<Variant>>,
+    type_map:        &map<str, str>,
+    module_prefixes: &list<str>,
+    module_locals:   &list<map<str, int>>,
+    emit_invariants: bool,
+    emit_check_laws: bool
+) (list<Function>, err) {
+    return module_functions_with_imports_opts(module, infos, index, strings, runtime, false,
+            std_modules, ext_structs, ext_choices, type_map, module_prefixes, module_locals,
+            emit_invariants, emit_check_laws)
+}
+
+func module_functions_with_imports_opts(
+    module:          &Module,
+    infos:           &list<map<str, FunctionInfo>>,
+    index:           int,
+    strings:         &mut list<str>,
+    runtime:         str,
+    is_runtime:      bool,
+    std_modules:     &map<str, int>,
+    ext_structs:     &map<str, list<Field>>,
+    ext_choices:     &map<str, list<Variant>>,
+    type_map:        &map<str, str>,
+    module_prefixes: &list<str>,
+    module_locals:   &list<map<str, int>>,
+    emit_invariants: bool,
+    emit_check_laws: bool
+) (list<Function>, err) {
     src := source_with_imports(module, infos, index, runtime, is_runtime, std_modules,
             ext_structs, ext_choices, type_map, module_prefixes, module_locals)
+    src.emit_invariants = emit_invariants
     functions: list<Function>
     synth: list<SynthFn>
     emitted: list<str>
     problems := ""
     count    := 0
     for root in module.2.clone() {
-        if src.nodes[root.clone()].0.clone() != "function" { continue }
+        rk := src.nodes[root.clone()].0.clone()
+        if rk == "check-law" && emit_check_laws {
+            law_fn, law_prob := lower_check_law(&src, root.clone(), strings, &mut synth)
+            if law_prob != noerr {
+                if diagnostic(law_prob.to_str()) { return [], error("%s: %s", module.0.clone(), law_prob) }
+                count = count + 1
+                if count <= 20 { problems = problems + "; " + src.nodes[root].1.clone() + ": " + law_prob.to_str() }
+                continue
+            }
+            functions.push(law_fn)
+            continue
+        }
+        if rk != "function" { continue }
         function, problem := function(&src, root.clone(), strings, &mut synth)
         if problem != noerr {
             if diagnostic(problem.to_str()) { return [], error("%s: %s", module.0.clone(), problem) }

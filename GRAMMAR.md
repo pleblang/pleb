@@ -22,7 +22,7 @@ KEYWORD      = one of: func if else for return import type law
 program     = import* item*
 import      = "import" IDENT ("/" IDENT)* NL
 item        = const_decl | type_decl | struct_decl | choice_decl
-            | func_decl | law_decl | proof_decl
+            | func_decl | law_decl | check_law_decl | proof_decl
 ```
 
 ## Constants and types
@@ -61,7 +61,8 @@ param       = IDENT ":" type
 rettype     = type                      # single return
             | "(" type ("," type)* ")" # multiple returns (must end in err if fallible)
 
-block       = "{" stmt* "}"
+block       = "{" invariant_stmt* stmt* "}"
+invariant_stmt = "invariant" "{" expr "}" NL
 ```
 
 ## Statements
@@ -138,8 +139,9 @@ entry       = expr ":" expr ","
 ## Laws and proofs
 
 ```
-law_decl    = "law" IDENT "{" law_body "}"
-law_body    = "for" binder ("," binder)* ":" expr NL
+law_decl    = "law" IDENT ("(" binder ("," binder)* ")")? "{" law_body "}"
+check_law_decl = "check" "law" IDENT ("(" binder ("," binder)* ")")? "{" law_body "}"
+law_body    = ("for" binder ("," binder)* ":")? expr NL
 binder      = IDENT ":" type
 
 proof_decl  = "proof" "{" proof_body "}"
@@ -155,6 +157,7 @@ A proof body is a sequence of steps. `done` closes the current goal. Sibling `ca
 
 - `IDENT "(" ... ")"` after a primary is a call; `IDENT "{" ... "}"` after an `UPPER_IDENT` is a struct literal. A lowercase identifier followed by `{` is a syntax error E302 (expected `(`).
 - `for x in xs { }` vs `for x int: ...` — the presence of `in` disambiguates the range loop from the law binder. Laws do not use `in`.
+- `check law` is a contextual two-token declaration header (no static `proof { ... }` block permitted; `E302`). `invariant { expr }` is contextual at the top of a `for` loop body (`E104` elsewhere).
 - The three loop forms are distinguished by the token after `for`: `;` separates the 3-clause form, `in` the range form, anything else the condition form. Recursion is not a language feature; the call graph must be acyclic (E106).
 - A line ending in a binary operator is a continuation; the formatter and the parser both treat the next line as part of the same expression. This is the one place newlines do not terminate.
 

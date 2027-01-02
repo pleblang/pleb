@@ -113,10 +113,11 @@ func check_file_items(
                         " contains an all-caps acronym longer than 2 letters",
                         "capitalize only the first letter of the acronym (e.g. HttpServer)"))
             }
-        } else if kind == "function" {
+        } else if kind == "function" || kind == "check-law" {
             if !is_snake_case(name.clone()) {
+                label := if kind == "function" { "function name " } else { "check law name " }
                 items.push((path.clone(), "W103", item.2.clone(), item.3.clone(),
-                        "function name " + name.clone() + " should be snake_case",
+                        label + name.clone() + " should be snake_case",
                         "rename " + name.clone() + " using lowercase letters and underscores"))
             }
             if has_allcaps_acronym(name.clone()) {

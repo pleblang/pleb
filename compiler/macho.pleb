@@ -209,7 +209,12 @@ func same_page(data: &list<byte>, left: int, right: int) bool {
     return true
 }
 
-func code_directory(total_len: int, signature_size: int, hashes: list<byte>) list<byte> {
+func code_directory(
+    total_len:      int,
+    exec_seg_limit: int,
+    signature_size: int,
+    hashes:         list<byte>
+) list<byte> {
     ident: list<byte> = "pleb".bytes() + [0x00]
     slots := total_len.clone() / hash_page
     directory: list<byte>
@@ -219,7 +224,7 @@ func code_directory(total_len: int, signature_size: int, hashes: list<byte>) lis
             88, 0, slots, total_len.clone(), 0x2002000c, 0, 0, 0, 0,
     ]
     for field in fields { sha256::append_big_endian(&mut directory, field, 4) }
-    bounds: list<int> = [0, 0, total_len, 1]
+    bounds: list<int> = [0, 0, exec_seg_limit, 1]
     for bound in bounds { sha256::append_big_endian(&mut directory, bound, 8) }
     return directory + ident + hashes
 }
@@ -301,6 +306,6 @@ func image(
     page0 := main_header + commands
     pad(&mut page0, entry)
     page0_hash := sha256::digest_slice(&page0, 0, entry)
-    directory  := code_directory(sig_off, sig_size, page0_hash + tail_hashes)
+    directory  := code_directory(sig_off, text_end, sig_size, page0_hash + tail_hashes)
     return page0 + body + directory, noerr
 }

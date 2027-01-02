@@ -1,0 +1,1000 @@
+# Lowers a checked Pleb module graph into a pre-linked `vm::VmProgram`
+# (without native runtime C/asm/core_common pointers) and executes VM-enforced
+# `check law` declarations with a deterministic edge-case input generator.
+
+import std/math
+import std/math/bits
+import std/str
+
+import checker
+import format
+import frontend
+import ir
+import optimize
+import parser
+import signatures
+import standard_source
+import vm
+
+type Node = (str, str, int, int, list<int>)
+type Unit = (str, str, int, int)
+type Graph = (list<Unit>, list<(str, str)>, map<str, int>)
+type Instr = (str, int, int, int, str, list<int>)
+type Function = (str, int, int, int, list<Instr>, list<str>)
+type FunctionInfo = (list<str>, list<str>)
+type Signature = (list<(str, str)>, str, bool)
+type Field = (str, str)
+type Variant = (str, list<str>)
+type Module = (str, list<Node>, list<int>, map<str, int>, list<str>, map<str, Signature>, map<int,
+        str>)
+
+struct CheckLawSpec {
+    name:         str,
+    fn_idx:       int,
+    binder_names: list<str>,
+    binder_types: list<str>,
+    line:         int,
+}
+
+struct CheckLawResult {
+    name:       str,
+    passed:     bool,
+    runs:       int,
+    seed:       int,
+    line:       int,
+    error_text: str,
+}
+
+struct LoweredVm {
+    prog:       vm::VmProgram,
+    check_laws: list<CheckLawSpec>,
+    structs:    map<str, list<Field>>,
+    choices:    map<str, list<Variant>>,
+    type_map:   map<str, str>,
+    prefix:     str,
+    locals:     map<str, int>,
+    entry_id:   int,
+}
+
+struct GenRng {
+    state: int,
+}
+
+# Iterative value generator using explicit post-order frame stack (zero recursion).
+struct GenTask {
+    action:   str,
+    ty:       str,
+    case_idx: int,
+    depth:    int,
+    count:    int,
+    desc:     str,
+    variant:  int,
+}
+
+func std_type_prefix(name: str) str {
+    return "std:" + str::join("_", name.split("/")) + "::"
+}
+
+func intern_str(strings: &mut list<str>, smap: &mut map<str, int>, text: str) int {
+    found := smap.get(text.clone())
+    if found.is_some { return found.value }
+    idx := strings.len()
+    strings.push(text.clone())
+    smap.put(text, idx.clone())
+    return idx
+}
+
+func resolve_labels(
+    raw_funcs:      &list<Function>,
+    global_strings: list<str>,
+    entry_label:    str
+) vm::VmProgram {
+    fn_map: map<str, int>
+    for f, idx in raw_funcs.clone() {
+        fn_map.put(f.0, idx)
+    }
+    entry_idx := -1
+    ef        := fn_map.get(entry_label)
+    if ef.is_some { entry_idx = ef.value }
+    vm_funcs: list<vm::VmFunc>
+    for f in raw_funcs.clone() {
+        label, pcnt, rcnt, slcnt, code, slot_types := f
+        labels: map<str, int>
+        kept: list<Instr>
+        for ins in code {
+            if ins.0 == "label" {
+                labels.put(ins.4, kept.len())
+            } else {
+                kept.push(ins)
+            }
+        }
+        vcode: list<vm::VmInstr>
+        for ins in kept {
+            op_s, a, b, c, text, slots := ins
+            op := vm::encode_op(op_s.clone())
+            if op_s == "jump" {
+                tgt := labels.get(text)
+                a = if tgt.is_some { tgt.value } else { 0 }
+                text = ""
+            } else if op_s == "branch" {
+                parts := text.split(" ")
+                yt    := if parts.len() > 0 { labels.get(parts[0].clone()) } else { opt.none }
+                nt    := if parts.len() > 1 { labels.get(parts[1].clone()) } else { opt.none }
+                b = if yt.is_some { yt.value } else { 0 }
+                c = if nt.is_some { nt.value } else { 0 }
+                text = ""
+            } else if op_s == "call" {
+                ft := fn_map.get(text.clone())
+                a = if ft.is_some { ft.value } else { -1 }
+            } else if op_s == "fn-addr" {
+                ft := fn_map.get(text.clone())
+                b = if ft.is_some { ft.value } else { -1 }
+            } else if op_s == "rt" {
+                if text.starts_with("rtmod.") {
+                    text = text.slice(6, text.len())
+                }
+            }
+            vcode.push(vm::VmInstr{op: op, a: a, b: b, c: c, text: text, slots: slots})
+        }
+        skinds: list<byte>
+        for sty in slot_types { skinds.push(vm::slot_kind_byte(sty)) }
+        for skinds.len() < slcnt { skinds.push(0x00) }
+        vm_funcs.push(vm::VmFunc{
+                name: label,
+                param_count: pcnt,
+                result_count: rcnt,
+                slot_count: slcnt,
+                slot_kinds: skinds,
+                code: vcode,
+                })
+    }
+    return vm::VmProgram{strings: global_strings, funcs: vm_funcs, entry_index: entry_idx}
+}
+
+func remap_fn_strings(
+    fns:      list<Function>,
+    mod_strs: &list<str>,
+    gstrs:    &mut list<str>,
+    smap:     &mut map<str, int>
+) list<Function> {
+    local_map: list<int>
+    for s in mod_strs.clone() { local_map.push(intern_str(gstrs, smap, s)) }
+    out: list<Function>
+    for f in fns {
+        label, pcnt, rcnt, slcnt, code, stypes := f
+        ncode: list<Instr>
+        for ins in code {
+            if ins.0 == "str" && ins.3 >= 0 && ins.3 < local_map.len() {
+                g_idx := local_map[ins.3.clone()].clone()
+                ncode.push((ins.0, ins.1, ins.2, g_idx, ins.4, ins.5))
+            } else {
+                ncode.push(ins)
+            }
+        }
+        out.push((label, pcnt, rcnt, slcnt, ncode, stypes))
+    }
+    return out
+}
+
+func empty_lowered() LoweredVm {
+    return LoweredVm{
+            prog: vm::VmProgram{strings: [], funcs: [], entry_index: -1},
+            check_laws: [],
+            structs: map<str, list<Field>>{},
+            choices: map<str, list<Variant>>{},
+            type_map: map<str, str>{},
+            prefix: "",
+            locals: map<str, int>{},
+            entry_id: 0,
+    }
+}
+
+func lower_graph(
+    graph:           &Graph,
+    emit_invariants: bool,
+    emit_check_laws: bool
+) (LoweredVm, err) {
+    if graph.0.len() == 0 { return empty_lowered(), error("missing entry module") }
+    # Pre-collect and analyze transitive std/* modules (mirrors backend.pleb without runtime_source).
+    std_needed: map<str, int>
+    std_queue: list<str>
+    for row in graph.1.clone() {
+        if row.1 == "" && (row.0 == "std" || row.0.starts_with("std/")) {
+            if !std_needed.get(row.0.clone()).is_some {
+                std_needed.put(row.0.clone(), 1)
+                std_queue.push(row.0)
+            }
+        }
+    }
+    std_raw_imports: list<list<str>>
+    std_raw_nodes: list<list<Node>>
+    std_raw_roots: list<list<int>>
+    std_raw_pos: map<str, int>
+    for qi := 0; qi < std_queue.len(); qi = qi + 1 {
+        sname := std_queue[qi.clone()].clone()
+        slines, sok := standard_source::module_lines(sname.clone())
+        if !sok { continue }
+        simps, snodes, sroots, serr := parser::program_lines(slines)
+        if serr != noerr { return empty_lowered(), error("%s: %s", sname, serr) }
+        std_raw_pos.put(sname, std_raw_nodes.len())
+        std_raw_imports.push(simps.clone())
+        std_raw_nodes.push(snodes)
+        std_raw_roots.push(sroots)
+        for simp in simps {
+            if (simp == "std" || simp.starts_with("std/")) &&
+                    !std_needed.get(simp.clone()).is_some {
+                std_needed.put(simp.clone(), 1)
+                std_queue.push(simp)
+            }
+        }
+    }
+    std_names: list<str>
+    for cand in standard_source::module_names() {
+        if std_raw_pos.get(cand.clone()).is_some { std_names.push(cand) }
+    }
+    std_analyzed_pos: map<str, int>
+    std_mods: list<Module>
+    std_imp_structs_list: list<map<str, list<Field>>>
+    std_imp_choices_list: list<map<str, list<Variant>>>
+    std_type_maps_list: list<map<str, str>>
+    std_prefixes_list: list<str>
+    std_locals_list: list<map<str, int>>
+    std_exp_structs_list: list<map<str, list<Field>>>
+    std_exp_choices_list: list<map<str, list<Variant>>>
+    std_exp_aliases_list: list<map<str, str>>
+    for sname in std_names.clone() {
+        rpos_opt := std_raw_pos.get(sname.clone())
+        if rpos_opt.is_some {
+            rpos   := rpos_opt.value
+            simps  := std_raw_imports[rpos.clone()].clone()
+            snodes := std_raw_nodes[rpos.clone()].clone()
+            sroots := std_raw_roots[rpos].clone()
+            s_imp_structs: map<str, list<Field>>
+            s_imp_choices: map<str, list<Variant>>
+            s_imp_aliases: map<str, str>
+            s_imp_types: map<str, str>
+            for simp in simps.clone() {
+                dopt := std_analyzed_pos.get(simp.clone())
+                if dopt.is_some {
+                    d     := dopt.value
+                    parts := simp.split("/")
+                    short := parts[parts.len() - 1].clone()
+                    ds    := std_exp_structs_list[d.clone()].clone()
+                    for stn in ds.keys() {
+                        found := ds.get(stn.clone())
+                        if found.is_some { s_imp_structs.put(stn, found.value) }
+                    }
+                    dc := std_exp_choices_list[d.clone()].clone()
+                    for chn in dc.keys() {
+                        found := dc.get(chn.clone())
+                        if found.is_some { s_imp_choices.put(chn, found.value) }
+                    }
+                    dl := std_locals_list[d.clone()].clone()
+                    dp := std_prefixes_list[d.clone()].clone()
+                    for lname in dl.keys() {
+                        s_imp_types.put(short.clone() + "::" + lname.clone(), dp.clone() + lname)
+                    }
+                    da := std_exp_aliases_list[d].clone()
+                    for aname in da.keys() {
+                        found := da.get(aname.clone())
+                        if found.is_some { s_imp_aliases.put(short.clone() + "::" + aname, found.value) }
+                    }
+                }
+            }
+            typed, annotations, sig_error := signatures::collect_with_imports(&snodes, &sroots,
+                    &simps, &s_imp_aliases, &s_imp_types)
+            if sig_error != noerr { return empty_lowered(), error("%s: %s", sname, sig_error) }
+            sprefix := std_type_prefix(sname.clone())
+            slocals: map<str, int>
+            for root in sroots.clone() {
+                item := snodes[root].clone()
+                if item.0 == "struct" || item.0 == "choice" { slocals.put(item.1, 1) }
+            }
+            sexp_structs := s_imp_structs.clone()
+            sexp_choices := s_imp_choices.clone()
+            sexp_aliases: map<str, str>
+            for root in sroots.clone() {
+                item := snodes[root].clone()
+                if item.0 == "struct" {
+                    fields: list<Field>
+                    for member_id in item.4.clone() {
+                        field := snodes[member_id].clone()
+                        ty    := ""
+                        if field.4.len() > 0 {
+                            ann := annotations.get(field.4[0].clone())
+                            if ann.is_some { ty = ann.value }
+                        }
+                        fields.push((field.1, signatures::qualify_type(ty, sprefix.clone(),
+                                &slocals)))
+                    }
+                    sexp_structs.put(sprefix.clone() + item.1, fields)
+                } else if item.0 == "choice" {
+                    variants: list<Variant>
+                    for member_id in item.4.clone() {
+                        variant := snodes[member_id].clone()
+                        payload: list<str>
+                        for type_node in variant.4.clone() {
+                            ann    := annotations.get(type_node)
+                            raw_ty := if ann.is_some { ann.value } else { "" }
+                            payload.push(signatures::qualify_type(raw_ty, sprefix.clone(),
+                                    &slocals))
+                        }
+                        variants.push((variant.1, payload))
+                    }
+                    sexp_choices.put(sprefix.clone() + item.1, variants)
+                } else if item.0 == "alias" {
+                    ann := annotations.get(item.4[0].clone())
+                    if ann.is_some {
+                        sexp_aliases.put(item.1, signatures::qualify_type(ann.value,
+                                sprefix.clone(), &slocals))
+                    }
+                }
+            }
+            std_mod: Module = (sname.clone(), snodes, sroots, map<str, int>{}, simps, typed,
+                    annotations)
+            std_analyzed_pos.put(sname, std_mods.len())
+            std_mods.push(std_mod)
+            std_imp_structs_list.push(s_imp_structs)
+            std_imp_choices_list.push(s_imp_choices)
+            std_type_maps_list.push(s_imp_types)
+            std_prefixes_list.push(sprefix)
+            std_locals_list.push(slocals)
+            std_exp_structs_list.push(sexp_structs)
+            std_exp_choices_list.push(sexp_choices)
+            std_exp_aliases_list.push(sexp_aliases)
+        }
+    }
+    infos: list<map<str, FunctionInfo>>
+    modules: list<Module>
+    std_modules: map<str, int>
+    ext_structs: list<map<str, list<Field>>>
+    ext_choices: list<map<str, list<Variant>>>
+    type_maps: list<map<str, str>>
+    all_module_prefixes: list<str>
+    all_module_locals: list<map<str, int>>
+    all_exported_structs: list<map<str, list<Field>>>
+    all_exported_choices: list<map<str, list<Variant>>>
+    all_exported_aliases: list<map<str, str>>
+    entry_id := graph.0.len() - 1
+    for id := 0; id < graph.0.len(); id = id + 1 {
+        unit := graph.0[id.clone()].clone()
+        imp_structs: map<str, list<Field>>
+        imp_choices: map<str, list<Variant>>
+        imp_aliases: map<str, str>
+        imp_types: map<str, str>
+        for row := unit.2.clone(); row < unit.3; row = row + 1 {
+            alias, path := graph.1[row.clone()].clone()
+            if path != "" {
+                dep := graph.2.get(path)
+                if dep.is_some {
+                    d  := dep.value
+                    ds := all_exported_structs[d.clone()].clone()
+                    for sname in ds.keys() {
+                        found := ds.get(sname.clone())
+                        if found.is_some { imp_structs.put(sname, found.value) }
+                    }
+                    dc := all_exported_choices[d.clone()].clone()
+                    for cname in dc.keys() {
+                        found := dc.get(cname.clone())
+                        if found.is_some { imp_choices.put(cname, found.value) }
+                    }
+                    dl := all_module_locals[d.clone()].clone()
+                    dp := all_module_prefixes[d.clone()].clone()
+                    for lname in dl.keys() {
+                        imp_types.put(alias.clone() + "::" + lname.clone(), dp.clone() + lname)
+                    }
+                    da := all_exported_aliases[d].clone()
+                    for aname in da.keys() {
+                        found := da.get(aname.clone())
+                        if found.is_some { imp_aliases.put(alias.clone() + "::" + aname, found.value) }
+                    }
+                }
+            } else if alias == "std" || alias.starts_with("std/") {
+                sopt := std_analyzed_pos.get(alias.clone())
+                if sopt.is_some {
+                    d     := sopt.value
+                    parts := alias.split("/")
+                    short := parts[parts.len() - 1].clone()
+                    ds    := std_exp_structs_list[d.clone()].clone()
+                    for sname in ds.keys() {
+                        found := ds.get(sname.clone())
+                        if found.is_some { imp_structs.put(sname, found.value) }
+                    }
+                    dc := std_exp_choices_list[d.clone()].clone()
+                    for cname in dc.keys() {
+                        found := dc.get(cname.clone())
+                        if found.is_some { imp_choices.put(cname, found.value) }
+                    }
+                    dl := std_locals_list[d.clone()].clone()
+                    dp := std_prefixes_list[d.clone()].clone()
+                    for lname in dl.keys() {
+                        imp_types.put(short.clone() + "::" + lname.clone(), dp.clone() + lname)
+                    }
+                    da := std_exp_aliases_list[d].clone()
+                    for aname in da.keys() {
+                        found := da.get(aname.clone())
+                        if found.is_some { imp_aliases.put(short.clone() + "::" + aname, found.value) }
+                    }
+                }
+            }
+        }
+        module, analysis_error := frontend::analyze_unit_with_imports(unit.clone(), graph,
+                &imp_aliases, &imp_types)
+        if analysis_error != noerr { return empty_lowered(), analysis_error }
+        prefix := "project:" + id.to_str() + "::"
+        local_types: map<str, int>
+        for root in module.2.clone() {
+            item := module.1[root].clone()
+            if item.0 == "struct" || item.0 == "choice" { local_types.put(item.1, 1) }
+        }
+        exp_structs := imp_structs.clone()
+        exp_choices := imp_choices.clone()
+        exp_aliases: map<str, str>
+        for root in module.2.clone() {
+            item := module.1[root].clone()
+            if item.0 == "struct" {
+                fields: list<Field>
+                for member_id in item.4.clone() {
+                    field := module.1[member_id].clone()
+                    ty    := ""
+                    if field.4.len() > 0 {
+                        ann := module.6.get(field.4[0].clone())
+                        if ann.is_some { ty = ann.value }
+                    }
+                    fields.push((field.1, signatures::qualify_type(ty, prefix.clone(),
+                            &local_types)))
+                }
+                exp_structs.put(prefix.clone() + item.1, fields)
+            } else if item.0 == "choice" {
+                variants: list<Variant>
+                for member_id in item.4.clone() {
+                    variant := module.1[member_id].clone()
+                    payload: list<str>
+                    for type_node in variant.4.clone() {
+                        ann    := module.6.get(type_node)
+                        raw_ty := if ann.is_some { ann.value } else { "" }
+                        payload.push(signatures::qualify_type(raw_ty, prefix.clone(), &local_types))
+                    }
+                    variants.push((variant.1, payload))
+                }
+                exp_choices.put(prefix.clone() + item.1, variants)
+            } else if item.0 == "alias" {
+                ann := module.6.get(item.4[0].clone())
+                if ann.is_some {
+                    exp_aliases.put(item.1, signatures::qualify_type(ann.value, prefix.clone(),
+                            &local_types))
+                }
+            }
+        }
+        ext_structs.push(imp_structs)
+        ext_choices.push(imp_choices)
+        type_maps.push(imp_types)
+        all_module_prefixes.push(prefix)
+        all_module_locals.push(local_types)
+        all_exported_structs.push(exp_structs)
+        all_exported_choices.push(exp_choices)
+        all_exported_aliases.push(exp_aliases)
+        infos.push(ir::function_infos(&module))
+        modules.push(module)
+    }
+    for sidx := 0; sidx < std_mods.len(); sidx = sidx + 1 {
+        std_mod  := std_mods[sidx.clone()].clone()
+        std_name := std_mod.0.clone()
+        idx      := modules.len()
+        std_modules.put(std_name, idx)
+        ext_structs.push(std_imp_structs_list[sidx.clone()].clone())
+        ext_choices.push(std_imp_choices_list[sidx.clone()].clone())
+        type_maps.push(std_type_maps_list[sidx.clone()].clone())
+        all_module_prefixes.push(std_prefixes_list[sidx.clone()].clone())
+        all_module_locals.push(std_locals_list[sidx].clone())
+        infos.push(ir::function_infos(&std_mod))
+        modules.push(std_mod)
+    }
+    raw_funcs: list<Function>
+    gstrs: list<str>
+    smap: map<str, int>
+    for id := 0; id < modules.len(); id = id + 1 {
+        mstrs: list<str>
+        want_laws := emit_check_laws && id == entry_id
+        lowered, lerr := ir::module_functions_with_imports_vm(&modules[id.clone()], &infos,
+                id.clone(), &mut mstrs, "rtmod.", &std_modules, &ext_structs[id.clone()],
+                &ext_choices[id.clone()], &type_maps[id.clone()], &all_module_prefixes,
+                &all_module_locals, emit_invariants.clone(), want_laws)
+        if lerr != noerr { return empty_lowered(), lerr }
+        remapped := remap_fn_strings(lowered, &mstrs, &mut gstrs, &mut smap)
+        for rf in remapped { raw_funcs.push(rf) }
+    }
+    raw_funcs = optimize::optimize_program_vm(raw_funcs, "rtmod.")
+    entry_label := ir::label_name(entry_id.clone(), "main")
+    prog        := resolve_labels(&raw_funcs, gstrs, entry_label)
+    specs: list<CheckLawSpec>
+    if emit_check_laws {
+        entry_mod := modules[entry_id.clone()].clone()
+        entry_src := graph.0[entry_id.clone()].1.clone()
+        for root in entry_mod.2.clone() {
+            item := entry_mod.1[root].clone()
+            if item.0 != "check-law" { continue }
+            bnames: list<str>
+            btypes: list<str>
+            for cid in item.4.clone() {
+                cn := entry_mod.1[cid].clone()
+                if cn.0 == "parameter" {
+                    bnames.push(cn.1)
+                    ty := ""
+                    if cn.4.len() > 0 {
+                        ann := entry_mod.6.get(cn.4[0].clone())
+                        if ann.is_some { ty = ann.value }
+                    }
+                    btypes.push(ty)
+                }
+            }
+            target_lbl := ir::label_name(entry_id.clone(), "__check_law_" + item.1.clone())
+            fn_idx     := -1
+            for f, fi in prog.funcs.clone() {
+                if f.name == target_lbl {
+                    fn_idx = fi
+                    break
+                }
+            }
+            if fn_idx >= 0 {
+                specs.push(CheckLawSpec{
+                        name: item.1,
+                        fn_idx: fn_idx,
+                        binder_names: bnames,
+                        binder_types: btypes,
+                        line: format::line_of_offset(&entry_src, item.2),
+                        })
+            }
+        }
+    }
+    return LoweredVm{
+            prog: prog,
+            check_laws: specs,
+            structs: all_exported_structs[entry_id.clone()].clone(),
+            choices: all_exported_choices[entry_id.clone()].clone(),
+            type_map: type_maps[entry_id.clone()].clone(),
+            prefix: all_module_prefixes[entry_id.clone()].clone(),
+            locals: all_module_locals[entry_id].clone(),
+            entry_id: entry_id,
+    }, noerr
+}
+
+# ---------------------------------------------------------------------------
+# Deterministic Edge-Case Input Generator for `check law`
+
+func split_top_types(text: str) list<str> {
+    out: list<str>
+    cur   := ""
+    depth := 0
+    bs    := text.bytes()
+    for i := 0; i < bs.len(); i = i + 1 {
+        c := bits::byte_to_int(bs[i.clone()].clone())
+        if c == 40 || c == 60 || c == 91 { depth = depth + 1 }
+        else if c == 41 || c == 62 || c == 93 { if depth > 0 { depth = depth - 1 } }
+        if c == 44 && depth == 0 {
+            t := cur.trim()
+            if t != "" { out.push(t) }
+            cur = ""
+        } else {
+            cur = cur + text.slice(i.clone(), i + 1)
+        }
+    }
+    t := cur.trim()
+    if t != "" { out.push(t) }
+    return out
+}
+
+func rng_step(rng: &mut GenRng) int {
+    s := rng.state.clone()
+    s = bits::bit_xor(s.clone(), bits::shl(bits::bit_and(s.clone(), 1073741823), 17))
+    s = bits::bit_xor(s.clone(), bits::shr(s.clone(), 13))
+    s = bits::bit_xor(s.clone(), bits::shl(bits::bit_and(s.clone(), 262143), 5))
+    s = bits::bit_and(s, 4611686018427387903)
+    s = (s * 1664525 + 1013904223) % 4611686018427387903
+    if s < 0 { s = 0 - s }
+    rng.state = s.clone()
+    return s
+}
+
+func float_edge_case(idx: int) float {
+    edges := [
+            0.0,
+            math::bits_to_float(9223372036854775808),  # -0.0
+            math::bits_to_float(9221120237041090560),  # canonical quiet NaN
+            math::bits_to_float(9218868437227405312),  # +Inf
+            math::bits_to_float(18442240474082181120),  # -Inf
+            math::bits_to_float(1),  # +min subnormal
+            math::bits_to_float(9223372036854775809),  # -min subnormal
+            math::bits_to_float(4503599627370495),  # +max subnormal
+            2.2250738585072014e-308,  # +min normal
+            -2.2250738585072014e-308,  # -min normal
+            1.0,
+            -1.0,
+            0.5,
+            -0.5,
+            1e-9,
+            -1e-9,
+            1e15,
+            -1e15,
+            1.7976931348623157e308,  # +max f64
+            -1.7976931348623157e308,  # -max f64
+    ]
+    n := edges.len()
+    if n > 0 { return edges[idx % n].clone() }
+    return 0.0
+}
+
+func int_edge_case(idx: int) int {
+    edges := [0, 1, -1, 2, -2, 3, -3, 10, -10, 100, -100, 1000, -1000, 2147483647, -2147483648,
+            9223372036854775807, -9223372036854775807]
+    n := edges.len()
+    if n > 0 { return edges[idx % n].clone() }
+    return 0
+}
+
+func str_edge_case(idx: int) str {
+    edges := ["", "a", "b", "0", "hello", "alpha", "beta", "a b", "λ", "0123456789abcdef"]
+    n     := edges.len()
+    if n > 0 { return edges[idx % n].clone() }
+    return ""
+}
+
+func coll_size(case_idx: int, rng: &mut GenRng, depth: int) int {
+    sizes := if depth >= 2 { [0, 1, 2, 3] } else { [0, 1, 2, 3, 4, 8, 16] }
+    n     := sizes.len()
+    if n <= 0 { return 0 }
+    if case_idx < n { return sizes[case_idx].clone() }
+    r := rng_step(rng)
+    if n > 0 { return sizes[r % n].clone() }
+    return 0
+}
+
+func resolve_named_type(meta: &LoweredVm, ty: str) str {
+    if meta.locals.get(ty.clone()).is_some { return meta.prefix.clone() + ty }
+    m := meta.type_map.get(ty.clone())
+    if m.is_some { return m.value }
+    return ty
+}
+
+func gen_value(
+    vm_state: &mut vm::VmState,
+    meta:     &LoweredVm,
+    root_ty:  str,
+    case_idx: int,
+    b_idx:    int,
+    rng:      &mut GenRng
+) vm::VmVal {
+    tasks: list<GenTask> = [GenTask{
+            action: "gen",
+            ty: root_ty,
+            case_idx: case_idx + b_idx * 3,
+            depth: 0,
+            count: 0,
+            desc: "",
+            variant: 0,
+            }]
+    vals: list<vm::VmVal>
+    for step := 0; step < 4096 && tasks.len() > 0; step = step + 1 {
+        top := tasks.pop()
+        if !top.is_some { break }
+        t := if top.is_some { top.value } else {
+            GenTask{action: "", ty: "", case_idx: 0, depth: 0, count: 0, desc: "", variant: 0}
+        }
+        if t.action == "mk_list" {
+            items: list<vm::VmVal>
+            for i := 0; i < t.count; i = i + 1 {
+                pv := vals.pop()
+                if pv.is_some { items.push(pv.value) }
+            }
+            items.reverse()
+            if t.ty == "list<byte>" {
+                bs: list<byte>
+                for it in items { bs.push(vm::as_byte(&it)) }
+                vals.push(vm::make_bytes_val(vm_state, bs))
+            } else {
+                vals.push(vm::make_list_val(vm_state, items))
+            }
+            continue
+        }
+        if t.action == "mk_map" {
+            mv   := vm::make_empty_map(vm_state)
+            moid := vm::val_obj_id(&mv)
+            pairs: list<(vm::VmVal, vm::VmVal)>
+            for i := 0; i < t.count; i = i + 1 {
+                vv := vals.pop()
+                kv := vals.pop()
+                if kv.is_some {
+                    if vv.is_some { pairs.push((kv.value, vv.value)) }
+                }
+            }
+            pairs.reverse()
+            for pair in pairs { vm::map_put_obj(vm_state, moid.clone(), pair.0, pair.1) }
+            vals.push(mv)
+            continue
+        }
+        if t.action == "mk_opt" {
+            pv := vals.pop()
+            if pv.is_some { vals.push(vm::make_opt_some(vm_state, pv.value)) }
+            else { vals.push(vm::make_opt_none(vm_state)) }
+            continue
+        }
+        if t.action == "mk_agg" {
+            items: list<vm::VmVal>
+            for i := 0; i < t.count; i = i + 1 {
+                pv := vals.pop()
+                if pv.is_some { items.push(pv.value) }
+            }
+            items.reverse()
+            for it in items.clone() { vm::retain_val(vm_state, &it) }
+            kind := 11
+            if t.ty == "tuple" {
+                kind = 7
+            } else if t.ty == "struct" {
+                kind = 10
+            }
+            oid := vm::alloc_obj(vm_state, vm::VmObj{
+                    kind: kind,
+                    rc: 1,
+                    variant: t.variant,
+                    desc: t.desc,
+                    items: items,
+                    bytes: [],
+                    })
+            vals.push(vm::VmVal.v_obj(oid))
+            continue
+        }
+        ty := t.ty.trim()
+        if ty == "bool" {
+            b := if t.case_idx < 2 { t.case_idx == 1 } else { rng_step(rng) % 2 == 1 }
+            vals.push(vm::make_bool(b))
+        } else if ty == "byte" {
+            edges: list<byte> = [0x00, 0x01, 0x20, 0x7f, 0x80, 0xff]
+            bv := if t.case_idx < edges.len() { edges[t.case_idx].clone() } else { bits::low_byte(rng_step(rng)) }
+            vals.push(vm::make_byte(bv))
+        } else if ty == "int" {
+            v := 0
+            if t.case_idx < 17 {
+                v = int_edge_case(t.case_idx)
+            } else {
+                r := rng_step(rng)
+                m := r % 5
+                if m == 0 {
+                    v = (r % 21) - 10
+                } else if m == 1 {
+                    v = (r % 2001) - 1000
+                } else if m == 2 {
+                    v = (r % 2000001) - 1000000
+                } else if m == 3 {
+                    v = int_edge_case(r)
+                } else {
+                    v = r - 2305843009213693951
+                }
+            }
+            vals.push(vm::make_int(v))
+        } else if ty == "float" {
+            fv := 0.0
+            if t.case_idx < 20 {
+                fv = float_edge_case(t.case_idx)
+            } else {
+                r := rng_step(rng)
+                m := r % 20
+                if m < 3 {
+                    fv = float_edge_case(r)
+                } else if m < 13 {
+                    u := math::from_int(rng_step(rng) % 2000000001 - 1000000000)
+                    fv = vm::canon_f64(u / 1000.0)
+                } else {
+                    exp   := (rng_step(rng) % 241) - 120
+                    mant  := math::from_int(rng_step(rng) % 2000001 - 1000000) / 1000000.0
+                    scale := math::bits_to_float((exp + 1023) * 4503599627370496)
+                    fv = vm::canon_f64(mant * scale)
+                }
+            }
+            vals.push(vm::VmVal.v_float(fv))
+        } else if ty == "str" {
+            s := ""
+            if t.case_idx < 10 {
+                s = str_edge_case(t.case_idx)
+            } else {
+                alphabet := "abcdefghijklmnopqrstuvwxyz0123456789_-"
+                slen     := rng_step(rng) % 13
+                built    := ""
+                for si := 0; si < slen; si = si + 1 {
+                    alen := alphabet.len()
+                    r    := rng_step(rng)
+                    pos  := 0
+                    if alen > 0 { pos = r % alen }
+                    built = built + alphabet.slice(pos.clone(), pos + 1)
+                }
+                s = built
+            }
+            vals.push(vm::make_str(s))
+        } else if ty.starts_with("opt<") && ty.ends_with(">") {
+            inner := ty.slice(4, ty.len() - 1)
+            cidx  := t.case_idx.clone()
+            dpt   := t.depth.clone()
+            if cidx == 0 || (cidx >= 2 && rng_step(rng) % 4 == 0) || dpt >= 3 {
+                vals.push(vm::make_opt_none(vm_state))
+            } else {
+                tasks.push(GenTask{action: "mk_opt", ty: ty, case_idx: cidx.clone(),
+                        depth: dpt.clone(), count: 1, desc: "", variant: 1})
+                tasks.push(GenTask{action: "gen", ty: inner, case_idx: cidx, depth: dpt + 1,
+                        count: 0, desc: "", variant: 0})
+            }
+        } else if ty.starts_with("list<") && ty.ends_with(">") {
+            inner := ty.slice(5, ty.len() - 1)
+            cidx  := t.case_idx.clone()
+            dpt   := t.depth.clone()
+            sz    := if dpt >= 3 { 0 } else { coll_size(cidx.clone(), rng, dpt.clone()) }
+            tasks.push(GenTask{action: "mk_list", ty: ty, case_idx: cidx.clone(),
+                    depth: dpt.clone(), count: sz.clone(), desc: "", variant: 0})
+            for ei := sz - 1; ei >= 0; ei = ei - 1 {
+                tasks.push(GenTask{action: "gen", ty: inner.clone(), case_idx: cidx.clone() + ei,
+                        depth: dpt.clone() + 1, count: 0, desc: "", variant: 0})
+            }
+        } else if ty.starts_with("map<") && ty.ends_with(">") {
+            parts := split_top_types(ty.slice(4, ty.len() - 1))
+            cidx  := t.case_idx.clone()
+            dpt   := t.depth.clone()
+            if parts.len() != 2 || dpt >= 3 {
+                vals.push(vm::make_empty_map(vm_state))
+            } else {
+                sz := coll_size(cidx.clone(), rng, dpt.clone())
+                tasks.push(GenTask{action: "mk_map", ty: ty, case_idx: cidx.clone(),
+                        depth: dpt.clone(), count: sz.clone(), desc: "", variant: 0})
+                for ei := sz - 1; ei >= 0; ei = ei - 1 {
+                    tasks.push(GenTask{action: "gen", ty: parts[1].clone(),
+                            case_idx: cidx.clone() + ei.clone(), depth: dpt.clone() + 1, count: 0,
+                            desc: "", variant: 0})
+                    tasks.push(GenTask{action: "gen", ty: parts[0].clone(),
+                            case_idx: cidx.clone() + ei, depth: dpt.clone() + 1, count: 0, desc: "",
+                            variant: 0})
+                }
+            }
+        } else if ty.starts_with("(") && ty.ends_with(")") {
+            parts := split_top_types(ty.slice(1, ty.len() - 1))
+            cidx  := t.case_idx.clone()
+            dpt   := t.depth.clone()
+            tasks.push(GenTask{action: "mk_agg", ty: "tuple", case_idx: cidx.clone(),
+                    depth: dpt.clone(), count: parts.len(), desc: "", variant: 0})
+            for ei := parts.len() - 1; ei >= 0; ei = ei - 1 {
+                tasks.push(GenTask{action: "gen", ty: parts[ei].clone(),
+                        case_idx: cidx.clone() + ei, depth: dpt.clone() + 1, count: 0, desc: "",
+                        variant: 0})
+            }
+        } else {
+            cidx  := t.case_idx.clone()
+            dpt   := t.depth.clone()
+            qname := resolve_named_type(meta, ty.clone())
+            sf    := meta.structs.get(qname.clone())
+            cf    := meta.choices.get(qname.clone())
+            if sf.is_some {
+                fields := sf.value
+                fnames: list<str>
+                for f in fields.clone() { fnames.push(f.0) }
+                short := ty
+                if short.contains("::") {
+                    ps := short.split("::")
+                    short = ps[ps.len() - 1].clone()
+                }
+                desc := short + ":" + str::join(",", fnames)
+                tasks.push(GenTask{action: "mk_agg", ty: "struct", case_idx: cidx.clone(),
+                        depth: dpt.clone(), count: fields.len(), desc: desc, variant: 0})
+                for fi := fields.len() - 1; fi >= 0; fi = fi - 1 {
+                    tasks.push(GenTask{action: "gen", ty: fields[fi].1.clone(),
+                            case_idx: cidx.clone() + fi, depth: dpt.clone() + 1, count: 0,
+                            desc: "", variant: 0})
+                }
+            } else if cf.is_some {
+                vars := cf.value
+                vlen := vars.len()
+                if vlen == 0 {
+                    vals.push(vm::make_unit())
+                } else {
+                    vi := cidx.clone() % vlen
+                    vnames: list<str>
+                    for v in vars.clone() { vnames.push(v.0) }
+                    short := ty
+                    if short.contains("::") {
+                        ps := short.split("::")
+                        short = ps[ps.len() - 1].clone()
+                    }
+                    desc    := short + ":" + str::join(",", vnames)
+                    payload := vars[vi.clone()].1.clone()
+                    tasks.push(GenTask{action: "mk_agg", ty: "choice", case_idx: cidx.clone(),
+                            depth: dpt.clone(), count: payload.len(), desc: desc, variant: vi})
+                    for pi := payload.len() - 1; pi >= 0; pi = pi - 1 {
+                        tasks.push(GenTask{action: "gen", ty: payload[pi].clone(),
+                                case_idx: cidx.clone() + pi, depth: dpt.clone() + 1, count: 0,
+                                desc: "", variant: 0})
+                    }
+                }
+            } else {
+                vals.push(vm::make_unit())
+            }
+        }
+    }
+    res := vals.pop()
+    if res.is_some { return res.value }
+    return vm::make_unit()
+}
+
+func run_check_laws(
+    meta:  &LoweredVm,
+    file:  str,
+    seed:  int,
+    cases: int,
+    fuel:  int
+) list<CheckLawResult> {
+    out: list<CheckLawResult>
+    total_cases := if cases > 0 { cases } else { 100 }
+    for spec, li in meta.check_laws.clone() {
+        runs      := if spec.binder_types.len() == 0 { 1 } else { total_cases.clone() }
+        rng       := GenRng{state: vm::prng_init(seed.clone() + li * 1000003 + 17)}
+        ok        := true
+        err_msg   := ""
+        done_runs := 0
+        for ci := 0; ci < runs; ci = ci + 1 {
+            done_runs = ci + 1
+            cfg := vm::VmConfig{
+                    seed: seed.clone(),
+                    fuel: fuel.clone(),
+                    enforce_invariants: true,
+                    capture_io: true,
+                    args: [],
+                    host_os: 0,
+                    host_arch: 0,
+            }
+            # Construct temporary VM state to allocate generated list/map/struct inputs in the same arena.
+            gen_vm := vm::new_state(&meta.prog, cfg.clone(), spec.fn_idx.clone(), [])
+            args: list<vm::VmVal>
+            for bt, bi in spec.binder_types.clone() {
+                av := gen_value(&mut gen_vm, meta, bt, ci.clone(), bi, &mut rng)
+                args.push(av)
+            }
+            # Render binder values before execution so failures report exact counterexamples.
+            ce_parts: list<str>
+            for av, ai in args.clone() {
+                bname := if ai < spec.binder_names.len() { spec.binder_names[ai].clone() } else { "arg" + ai.to_str() }
+                ce_parts.push(bname + " = " + vm::render_val(&mut gen_vm, &av))
+            }
+            # Pre-populate the entry frame slots with generated arguments inside the same arena.
+            if gen_vm.tasks.len() > 0 && gen_vm.tasks[0].frames.len() > 0 {
+                for av, ai in args.clone() {
+                    if ai < gen_vm.tasks[0].frames[0].stags.len() {
+                        vm::set_frame_slot(&mut gen_vm, 0, 0, ai, av)
+                    }
+                }
+            }
+            outcome := vm::run_state_loop(&meta.prog, gen_vm)
+            passed  := !outcome.trapped && outcome.exit_code == 0 && outcome.ret_vals.len() > 0 &&
+                    vm::as_bool(&outcome.ret_vals[0])
+            if !passed {
+                ok = false
+                ce := "counterexample (run " + done_runs.to_str() + "/" + runs.to_str() +
+                        ", seed=" + seed.to_str() + ")"
+                if ce_parts.len() > 0 {
+                    ce = ce + ": " + str::join(", ", ce_parts)
+                }
+                ce = ce + "; reproduce: pleb test --vm --seed " + seed.to_str() + " " + file.clone()
+                if outcome.trapped {
+                    ce = ce + " | " + outcome.trap_msg
+                }
+                if outcome.trace.len() > 0 {
+                    ce = ce + " | trace: " + str::join("; ", outcome.trace)
+                }
+                err_msg = ce
+                break
+            }
+        }
+        out.push(CheckLawResult{
+                name: spec.name,
+                passed: ok,
+                runs: done_runs,
+                seed: seed.clone(),
+                line: spec.line,
+                error_text: err_msg,
+                })
+    }
+    return out
+}

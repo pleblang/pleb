@@ -1,0 +1,23 @@
+# Loop + IEEE-754 float invariant benchmark comparing native (-O2, -O0),
+# interpreted `run --vm`, and compiled `build --vm` (with & without invariants).
+
+import std/io
+import std/math
+
+func main() err {
+    steps  := 10000
+    x      := 1.0
+    v      := 0.0
+    k      := 1.5
+    dt     := 0.005
+    energy := 0.5 * k.clone() * x.clone() * x.clone() + 0.5 * v.clone() * v.clone()
+    for step := 0; step < steps; step = step + 1 {
+        invariant { step >= 0 && step <= steps && math::is_finite(energy.clone()) && energy >= 0.0 }
+        acc := 0.0 - k.clone() * x.clone()
+        v = v + acc * dt.clone()
+        x = x + v.clone() * dt.clone()
+        energy = 0.5 * k.clone() * x.clone() * x.clone() + 0.5 * v.clone() * v.clone()
+    }
+    scaled := energy * 1000000.0
+    return io::print(scaled.to_str().slice(0, 6))
+}

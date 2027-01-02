@@ -16,6 +16,8 @@ import manifest
 import paths
 import project
 import standard_source
+import vm
+import vm_lower
 
 import runtime/raw
 
@@ -251,22 +253,101 @@ func compile(input: str, search: list<str>, output: str) err {
 # ---------------------------------------------------------------------------
 # Commands
 
-# `run FILE [args...]`: build to a scratch directory, run the program with
-# the arguments and exit with its status.
+# `run [--vm [--seed N] [--fuel N] [--no-invariants]] FILE [args...]`: build
+# to a scratch directory (or execute directly on the deterministic IR VM when
+# `--vm` is passed) and exit with the program's status.
 func run_command(arguments: list<str>) err {
-    if arguments.len() == 0 { return error("expected an input file") }
-    input := arguments[0].clone()
+    vm_mode            := false
+    vm_seed            := 0
+    vm_fuel            := 0
+    enforce_invariants := true
+    saw_vm_flag        := ""
+    search: list<str>
+    idx := 0
+    for idx < arguments.len() {
+        arg := arguments[idx.clone()].clone()
+        if arg == "--vm" {
+            vm_mode = true
+            idx = idx + 1
+            continue
+        }
+        if arg == "--no-invariants" {
+            enforce_invariants = false
+            saw_vm_flag = "--no-invariants"
+            idx = idx + 1
+            continue
+        }
+        if arg == "-l" {
+            following := arguments.get(idx + 1)
+            if !following.is_some { return error("expected -l followed by a library directory") }
+            if following.is_some { search.push(following.value) }
+            idx = idx + 2
+            continue
+        }
+        if arg == "--seed" || arg == "--fuel" {
+            following := arguments.get(idx + 1)
+            if !following.is_some { return error("%s requires an integer", arg) }
+            raw_val := if following.is_some { following.value } else { "" }
+            parsed  := raw_val.to_int()
+            if !parsed.is_some { return error("%s requires a valid integer", arg) }
+            pval := if parsed.is_some { parsed.value } else { 0 }
+            if arg == "--seed" {
+                vm_seed = pval
+            } else {
+                if pval <= 0 { return error("--fuel must be positive") }
+                vm_fuel = pval
+            }
+            saw_vm_flag = arg
+            idx = idx + 2
+            continue
+        }
+        break
+    }
+    if idx >= arguments.len() { return error("expected an input file") }
+    input := arguments[idx.clone()].clone()
     if input.starts_with("-") { return error("unknown option %s", input) }
+    if !vm_mode && saw_vm_flag != "" { return error("%s requires --vm", saw_vm_flag) }
+    prog_args := arguments.slice(idx + 1, arguments.len())
+    if vm_mode {
+        units, problem := project::load(input, search)
+        if problem != noerr { return diagnostics::display(problem) }
+        expansions, check_err := backend::check(units.clone())
+        if check_err != noerr { return diagnostics::display(check_err) }
+        entry := units.0[units.0.len() - 1].clone()
+        items, scan_err := format::declarations(entry.1)
+        if scan_err != noerr { return diagnostics::display(scan_err) }
+        found_main := false
+        for item in items {
+            if item.0 == "func main" { found_main = true }
+        }
+        if !found_main {
+            return diagnostics::display(
+                    error("entry point missing. Define func main() err to build an executable."))
+        }
+        lowered, lerr := vm_lower::lower_graph(&units, enforce_invariants.clone(), false)
+        if lerr != noerr { return diagnostics::display(lerr) }
+        cfg := vm::VmConfig{
+                seed: vm_seed,
+                fuel: vm_fuel,
+                enforce_invariants: enforce_invariants,
+                capture_io: false,
+                args: prog_args,
+                host_os: raw::os(),
+                host_arch: raw::arch(),
+        }
+        outcome := vm::run_main(&lowered.prog, cfg)
+        return vm::print_outcome_errors(&outcome)
+    }
     directory, made := workspace()
     if made != noerr { return made }
     prog_name  := "program" + paths::exe_suffix(backend::default_target())
     executable := joined(directory.clone(), prog_name.clone())
-    built      := compile(input, [], executable.clone())
+    built      := compile(input, search, executable.clone())
     if built != noerr {
         remove_workspace(directory, [prog_name])
         return built
     }
-    status, problem := process::run(executable, arguments.slice(1, arguments.len()))
+    status, problem := process::run(executable, prog_args)
     remove_workspace(directory, [prog_name])
     if problem != noerr { return problem }
     if status == 0 { return noerr }
@@ -289,17 +370,59 @@ func test_result_json(
             ",\"error\":" + err_json + "}"
 }
 
-# `test [--format text|json] [path...]`: check module laws and run each test_
-# function of each *_test.pleb file.
+func check_law_result_json(
+    name:        str,
+    status:      str,
+    runs:        int,
+    seed:        int,
+    file:        str,
+    line:        int,
+    duration_ms: int,
+    error_text:  str
+) str {
+    err_json := if error_text == "" { "null" } else { json_escape(error_text) }
+    return "{\"name\":" + json_escape(name) + ",\"kind\":\"check_law\"" +
+            ",\"status\":" + json_escape(status) + ",\"runs\":" + runs.to_str() +
+            ",\"seed\":" + seed.to_str() + ",\"file\":" + json_escape(file) +
+            ",\"line\":" + line.to_str() + ",\"duration_ms\":" + duration_ms.to_str() +
+            ",\"error\":" + err_json + "}"
+}
+
+# `test [--vm] [--seed N] [--cases N] [--fuel N] [--format text|json] [path...]`:
+# check static laws (PROVED), run VM-enforced check laws (ENFORCED), and run
+# each test_ function of each *_test.pleb file.
 func test_command(arguments: list<str>) err {
     paths: list<str>
     fmt_kind := "text"
+    vm_mode  := false
+    vm_seed  := 0
+    vm_cases := 100
+    vm_fuel  := 0
     for index := 0; index < arguments.len(); index = index + 1 {
         arg := arguments[index.clone()].clone()
         if arg == "--format" {
             following := arguments.get(index + 1)
             if !following.is_some { return error("--format requires text or json") }
             if following.is_some { fmt_kind = following.value }
+            index = index + 1
+        } else if arg == "--vm" {
+            vm_mode = true
+        } else if arg == "--seed" || arg == "--cases" || arg == "--fuel" {
+            following := arguments.get(index + 1)
+            if !following.is_some { return error("%s requires an integer", arg) }
+            raw_val := if following.is_some { following.value } else { "" }
+            parsed  := raw_val.to_int()
+            if !parsed.is_some { return error("%s requires a valid integer", arg) }
+            pval := if parsed.is_some { parsed.value } else { 0 }
+            if arg == "--seed" {
+                vm_seed = pval
+            } else if arg == "--cases" {
+                if pval < 1 { return error("--cases must be positive") }
+                vm_cases = pval
+            } else {
+                if pval <= 0 { return error("--fuel must be positive") }
+                vm_fuel = pval
+            }
             index = index + 1
         } else {
             paths.push(arg)
@@ -316,12 +439,15 @@ func test_command(arguments: list<str>) err {
         if problem != noerr { return problem }
         files = found
     }
-    proved := 0
-    passed := 0
-    failed := 0
+    proved   := 0
+    enforced := 0
+    passed   := 0
+    failed   := 0
     json_results: list<str>
     for file in files {
-        laws, results, problem := test_file_detailed(file.clone(), fmt_kind == "json")
+        laws, check_results, results, problem := test_file_detailed(file.clone(),
+                fmt_kind == "json", vm_mode.clone(), vm_seed.clone(), vm_cases.clone(),
+                vm_fuel.clone())
         if problem != noerr {
             if fmt_kind == "json" {
                 failed = failed + 1
@@ -354,6 +480,28 @@ func test_command(arguments: list<str>) err {
                 if printed != noerr { return printed }
             }
         }
+        for cr in check_results {
+            if cr.passed {
+                enforced = enforced + 1
+                if fmt_kind == "json" {
+                    json_results.push(check_law_result_json(cr.name, "ENFORCED", cr.runs, cr.seed,
+                            file.clone(), cr.line, 0, ""))
+                } else {
+                    printed := io::print("ENFORCED  " + cr.name + " (vm, " + cr.runs.to_str() +
+                            " runs, seed=" + cr.seed.to_str() + ")")
+                    if printed != noerr { return printed }
+                }
+            } else {
+                failed = failed + 1
+                if fmt_kind == "json" {
+                    json_results.push(check_law_result_json(cr.name, "FAIL", cr.runs, cr.seed,
+                            file.clone(), cr.line, 0, cr.error_text))
+                } else {
+                    printed := io::print("FAIL  " + cr.name + ": " + cr.error_text)
+                    if printed != noerr { return printed }
+                }
+            }
+        }
         for result in results {
             name, ok, output, line_no, dur_ms := result
             if ok {
@@ -379,10 +527,11 @@ func test_command(arguments: list<str>) err {
         }
     }
     if fmt_kind == "json" {
-        total   := proved.clone() + passed.clone() + failed.clone()
+        total   := proved.clone() + enforced.clone() + passed.clone() + failed.clone()
         ok_str  := if failed == 0 { "true" } else { "false" }
-        summary := "{\"proved\":" + proved.to_str() + ",\"passed\":" + passed.to_str() +
-                ",\"failed\":" + failed.to_str() + ",\"total\":" + total.to_str() + "}"
+        summary := "{\"proved\":" + proved.to_str() + ",\"enforced\":" + enforced.to_str() +
+                ",\"passed\":" + passed.to_str() + ",\"failed\":" + failed.to_str() +
+                ",\"total\":" + total.to_str() + "}"
         payload := "{\"ok\":" + ok_str + ",\"summary\":" + summary + ",\"results\":[" +
                 str::join(",", json_results) + "]}"
         printed := io::print(payload)
@@ -390,50 +539,124 @@ func test_command(arguments: list<str>) err {
         if failed > 0 { return process::exit(1) }
         return noerr
     }
-    summary := if proved > 0 {
-        proved.to_str() + " laws proved, " + passed.to_str() + " passed, " + failed.to_str() +
-                " failed"
-    } else {
-        passed.to_str() + " passed, " + failed.to_str() + " failed"
-    }
-    printed := io::print(summary)
+    summary_parts: list<str>
+    if proved > 0 { summary_parts.push(proved.to_str() + " laws proved") }
+    if enforced > 0 { summary_parts.push(enforced.to_str() + " check laws enforced (vm)") }
+    summary_parts.push(passed.to_str() + " passed")
+    summary_parts.push(failed.to_str() + " failed")
+    printed := io::print(str::join(", ", summary_parts))
     if printed != noerr { return printed }
     if failed > 0 { return process::exit(1) }
     return noerr
 }
 
-# Build one test file into a program that runs the test its argument names,
-# then run each test: (name, passed, output, line, duration_ms).
+# Build one test file into a program that runs the test its argument names
+# (or run directly on the deterministic IR VM when `vm_mode` is true), then
+# return static laws, VM-enforced check law results, and test results.
 func test_file_detailed(
     input:   str,
-    raw_err: bool
-) (list<(str, int)>, list<(str, bool, str, int, int)>, err) {
+    raw_err: bool,
+    vm_mode: bool,
+    seed:    int,
+    cases:   int,
+    fuel:    int
+) (list<(str, int)>, list<vm_lower::CheckLawResult>, list<(str, bool, str, int, int)>, err) {
     laws: list<(str, int)>
+    check_results: list<vm_lower::CheckLawResult>
     results: list<(str, bool, str, int, int)>
     units, problem := project::load(input.clone(), [])
     if problem != noerr {
-        if raw_err { return laws, results, problem }
-        return laws, results, diagnostics::display(problem)
+        if raw_err { return laws, check_results, results, problem }
+        return laws, check_results, results, diagnostics::display(problem)
     }
     expansions, check_error := backend::check(units.clone())
     if check_error != noerr {
-        if raw_err { return laws, results, check_error }
-        return laws, results, diagnostics::display(check_error)
+        if raw_err { return laws, check_results, results, check_error }
+        return laws, check_results, results, diagnostics::display(check_error)
     }
     entry := units.0[units.0.len() - 1].clone()
     found_laws, law_error := format::law_items(entry.1.clone())
-    if law_error != noerr { return laws, results, law_error }
+    if law_error != noerr { return laws, check_results, results, law_error }
     laws = found_laws
+    found_check_laws, claw_err := format::check_law_items(entry.1.clone())
+    if claw_err != noerr { return laws, check_results, results, claw_err }
     tests, scan_error := format::test_function_items(entry.1)
-    if scan_error != noerr { return laws, results, scan_error }
+    if scan_error != noerr { return laws, check_results, results, scan_error }
     for test in tests.clone() {
         if test.1 == "invalid" {
-            return laws, results,
+            return laws, check_results, results,
                     error("%s: %s must take no arguments and return err or no value", input,
                     test.0)
         }
     }
-    if tests.len() == 0 { return laws, results, noerr }
+    need_vm := vm_mode || found_check_laws.len() > 0
+    if need_vm {
+        lowered, lerr := vm_lower::lower_graph(&units, true, found_check_laws.len() > 0)
+        if lerr != noerr {
+            if raw_err { return laws, check_results, results, lerr }
+            return laws, check_results, results, diagnostics::display(lerr)
+        }
+        if found_check_laws.len() > 0 {
+            check_results = vm_lower::run_check_laws(&lowered, input.clone(), seed.clone(), cases,
+                    fuel.clone())
+        }
+        if vm_mode {
+            prefix := "m" + lowered.entry_id.to_str() + "."
+            for test in tests {
+                name, kind, line_no := test
+                fn_label := prefix.clone() + name.clone()
+                fn_idx   := -1
+                for f, fi in lowered.prog.funcs.clone() {
+                    if f.name == fn_label {
+                        fn_idx = fi
+                        break
+                    }
+                }
+                if fn_idx < 0 {
+                    results.push((name, false, "test function not found in lowered IR", line_no, 0))
+                    continue
+                }
+                start_ns, t1_err := time::now_ns()
+                cfg := vm::VmConfig{
+                        seed: seed.clone(),
+                        fuel: fuel.clone(),
+                        enforce_invariants: true,
+                        capture_io: true,
+                        args: [],
+                        host_os: raw::os(),
+                        host_arch: raw::arch(),
+                }
+                outcome := vm::run_vm(&lowered.prog, cfg, fn_idx, [])
+                end_ns, t2_err := time::now_ns()
+                dur_ms := 0
+                t1_ok  := t1_err == noerr
+                t2_ok  := t2_err == noerr
+                if t1_ok && t2_ok && end_ns >= start_ns {
+                    dur_ms = (end_ns - start_ns) / 1000000
+                }
+                ok     := !outcome.trapped && outcome.exit_code == 0
+                output := outcome.stderr_text + outcome.stdout_text
+                if ok && kind == "err" && outcome.ret_vals.len() > 0 {
+                    ev := vm::as_err(&outcome.ret_vals[0])
+                    if ev != noerr {
+                        ok = false
+                        output = output + ev.to_str()
+                    }
+                }
+                if outcome.trapped {
+                    output = output + outcome.trap_msg
+                    if outcome.trace.len() > 0 {
+                        output = output + " | " + str::join("; ", outcome.trace)
+                    }
+                } else if !ok && output == "" {
+                    output = "exit status: " + outcome.exit_code.to_str()
+                }
+                results.push((name, ok, output, line_no, dur_ms))
+            }
+            return laws, check_results, results, noerr
+        }
+    }
+    if tests.len() == 0 { return laws, check_results, results, noerr }
     module := base_name(input.clone())
     module = module.slice(0, module.len() - 5)
     harness := ["import std/process", "import " + module.clone(), "",
@@ -456,7 +679,7 @@ func test_file_detailed(
     harness.push("    return process::exit(1)")
     harness.push("}")
     directory, made := workspace()
-    if made != noerr { return laws, results, made }
+    if made != noerr { return laws, check_results, results, made }
     harness_name := "harness" + paths::exe_suffix(backend::default_target())
     scratch      := ["harness.pleb", harness_name.clone()]
     source       := joined(directory.clone(), "harness.pleb")
@@ -464,12 +687,12 @@ func test_file_detailed(
     written      := io::create_bytes(source.clone(), text_bytes(harness))
     if written != noerr {
         remove_workspace(directory, scratch)
-        return laws, results, written
+        return laws, check_results, results, written
     }
     built := compile(source, [parent_of(input)], executable.clone())
     if built != noerr {
         remove_workspace(directory, scratch)
-        return laws, results, built
+        return laws, check_results, results, built
     }
     for test in tests {
         start_ns, t1_err := time::now_ns()
@@ -483,14 +706,14 @@ func test_file_detailed(
         }
         if run_error != noerr {
             remove_workspace(directory, scratch)
-            return laws, results, run_error
+            return laws, check_results, results, run_error
         }
         output := errors + out
         if status != 0 && output == "" { output = "exit status: " + status.to_str() }
         results.push((test.0, status == 0, output, test.2, dur_ms))
     }
     remove_workspace(directory, scratch)
-    return laws, results, noerr
+    return laws, check_results, results, noerr
 }
 
 func escape(text: str) str {
@@ -595,6 +818,7 @@ func doc_json_module(mod_name: str, lines: &list<str>) str {
     consts_json: list<str>
     funcs_json: list<str>
     laws_json: list<str>
+    check_laws_json: list<str>
     pending_doc: list<str>
     seen_decl := false
     n         := lines.len()
@@ -621,13 +845,15 @@ func doc_json_module(mod_name: str, lines: &list<str>) str {
             imports.push(raw_line.slice(7, raw_line.len()).trim())
             continue
         }
-        is_struct := raw_line.starts_with("struct ")
-        is_choice := raw_line.starts_with("choice ")
-        is_type   := raw_line.starts_with("type ")
-        is_const  := raw_line.starts_with("const ")
-        is_func   := raw_line.starts_with("func ")
-        is_law    := raw_line.starts_with("law ")
-        if !is_struct && !is_choice && !is_type && !is_const && !is_func && !is_law {
+        is_struct    := raw_line.starts_with("struct ")
+        is_choice    := raw_line.starts_with("choice ")
+        is_type      := raw_line.starts_with("type ")
+        is_const     := raw_line.starts_with("const ")
+        is_func      := raw_line.starts_with("func ")
+        is_law       := raw_line.starts_with("law ")
+        is_check_law := raw_line.starts_with("check law ")
+        if !is_struct && !is_choice && !is_type && !is_const && !is_func && !is_law &&
+                !is_check_law {
             pending_doc = []
             continue
         }
@@ -691,6 +917,20 @@ func doc_json_module(mod_name: str, lines: &list<str>) str {
                 }
             }
             laws_json.push(doc_json_item("law", name, doc_text, block_lines, line_no))
+        } else if is_check_law {
+            name        := doc_ident_after(raw_line.clone(), 10)
+            block_lines := [raw_line.clone()]
+            if !raw_line.contains("}") {
+                for j := idx.clone() + 1; j < n; j = j + 1 {
+                    bl := lines[j.clone()].clone()
+                    block_lines.push(bl.clone())
+                    if bl.starts_with("}") {
+                        idx = j
+                        break
+                    }
+                }
+            }
+            check_laws_json.push(doc_json_item("check_law", name, doc_text, block_lines, line_no))
         }
     }
     imp_json: list<str>
@@ -699,7 +939,7 @@ func doc_json_module(mod_name: str, lines: &list<str>) str {
             ",\"imports\":[" + str::join(",", imp_json) + "],\"types\":[" +
             str::join(",", types_json) + "],\"constants\":[" + str::join(",", consts_json) +
             "],\"functions\":[" + str::join(",", funcs_json) + "],\"laws\":[" + str::join(",",
-            laws_json) + "]}"
+            laws_json) + "],\"check_laws\":[" + str::join(",", check_laws_json) + "]}"
 }
 
 # `doc [path...] [--std] [--format html|json] [-o path]`: generates HTML or JSON

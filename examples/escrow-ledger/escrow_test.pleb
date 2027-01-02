@@ -1,0 +1,34 @@
+# Two-tier verification for `examples/escrow-ledger/`:
+#   - Tier 1 (`law`): compile-time Lean 4.34.0-replayed `PROVED` state-machine laws (in `main.pleb`).
+#   - Tier 2 (`check law`): VM-enforced conservation over `map<str, int>` and `for` loops.
+
+import main
+
+func supply_conserved(raw_accounts: map<str, int>, transfers: list<(str, str, int)>) bool {
+    clean := main::sanitize_ledger(raw_accounts)
+    settled, applied := main::settle_batch(clean.clone(), transfers)
+    return applied >= 0 && main::total_supply(&settled) == main::total_supply(&clean)
+}
+
+func test_escrow_flow() err {
+    accounts: map<str, int>
+    accounts.put("buyer", 500)
+    accounts.put("escrow", 0)
+    accounts.put("seller", 100)
+    settled, count := main::settle_batch(accounts, [
+            ("buyer", "escrow", 200),
+            ("escrow", "seller", 190),
+            ("escrow", "buyer", 10),
+            ])
+    if count != 3 { return error("expected 3 settled transfers") }
+    if main::total_supply(&settled) != 600 { return error("supply mismatch") }
+    return noerr
+}
+
+# Tier 2: VM-enforced supply conservation across arbitrary maps and transfer batches.
+check law batch_settlement_conserves_supply(
+    raw_accounts: map<str, int>,
+    transfers:    list<(str, str, int)>
+) {
+    supply_conserved(raw_accounts, transfers)
+}

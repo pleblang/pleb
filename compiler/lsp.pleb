@@ -531,13 +531,15 @@ func scan_symbols_lines(lines: &list<str>, verified: bool) list<SymItem> {
             pending_doc.push(raw_line.slice(1, raw_line.len()).trim())
             continue
         }
-        is_struct := raw_line.starts_with("struct ")
-        is_choice := raw_line.starts_with("choice ")
-        is_type   := raw_line.starts_with("type ")
-        is_const  := raw_line.starts_with("const ")
-        is_func   := raw_line.starts_with("func ")
-        is_law    := raw_line.starts_with("law ")
-        if !is_struct && !is_choice && !is_type && !is_const && !is_func && !is_law {
+        is_struct    := raw_line.starts_with("struct ")
+        is_choice    := raw_line.starts_with("choice ")
+        is_type      := raw_line.starts_with("type ")
+        is_const     := raw_line.starts_with("const ")
+        is_func      := raw_line.starts_with("func ")
+        is_law       := raw_line.starts_with("law ")
+        is_check_law := raw_line.starts_with("check law ")
+        if !is_struct && !is_choice && !is_type && !is_const && !is_func && !is_law &&
+                !is_check_law {
             pending_doc = []
             continue
         }
@@ -664,6 +666,32 @@ func scan_symbols_lines(lines: &list<str>, verified: bool) list<SymItem> {
                     sym_kind: 12,
                     is_verified: verified.clone(),
                     })
+        } else if is_check_law {
+            name     := doc_ident_after(raw_line.clone(), 10)
+            col      := ident_col_on_line(raw_line.clone(), name.clone(), 10)
+            end_line := start_line.clone()
+            if !raw_line.contains("}") {
+                for j := idx.clone() + 1; j < n; j = j + 1 {
+                    bl := lines[j.clone()].clone()
+                    if bl.starts_with("}") {
+                        end_line = j.clone()
+                        idx = j
+                        break
+                    }
+                }
+            }
+            out.push(SymItem{
+                    kind: "check_law",
+                    name: name.clone(),
+                    sig: trimmed,
+                    doc: doc_text,
+                    line: start_line,
+                    col: col.clone(),
+                    end_line: end_line,
+                    end_col: col + name.len(),
+                    sym_kind: 12,
+                    is_verified: false,
+                    })
         }
     }
     return out
@@ -757,7 +785,7 @@ func find_local_def(lines: &list<str>, line_no: int, name: str) (int, int, str, 
     fn_start := 0
     for i := line_no.clone(); i >= 0; i = i - 1 {
         l := lines[i.clone()].clone()
-        if l.starts_with("func ") || l.starts_with("law ") {
+        if l.starts_with("func ") || l.starts_with("law ") || l.starts_with("check law ") {
             fn_start = i.clone()
             break
         }
@@ -862,10 +890,11 @@ func handle_document_symbol(id_json: str, source: str, verified: bool) err {
     for s in syms {
         full_r := lsp_range(s.line.clone(), 0, s.end_line.clone(), s.end_col.clone())
         sel_r  := lsp_range(s.line.clone(), s.col.clone(), s.line, s.col + s.name.clone().len())
-        detail := if s.kind == "law" && s.is_verified {
-            "Verified law (Lean 4.34.0)"
-        } else {
-            s.sig
+        detail := s.sig.clone()
+        if s.kind == "law" && s.is_verified {
+            detail = "Verified law (Lean 4.34.0)"
+        } else if s.kind == "check_law" {
+            detail = "VM-enforced law (pleb test --vm)"
         }
         items.push("{\"name\":" + json_esc(s.name) + ",\"detail\":" + json_esc(detail) +
                 ",\"kind\":" + s.sym_kind.to_str() + ",\"range\":" + full_r +
@@ -887,6 +916,9 @@ func format_hover_md(sym: SymItem, mod_label: str) str {
         } else {
             parts.push("law declaration")
         }
+    } else if sym.kind == "check_law" {
+        parts.push("")
+        parts.push("VM-enforced check law (verified dynamically via pleb test --vm)")
     }
     if sym.doc != "" {
         parts.push("")

@@ -85,7 +85,7 @@ def main():
             dst_dir = tmp / rel
             shutil.copytree(src_dir, dst_dir)
             for p in sorted(dst_dir.rglob("*.pleb")):
-                if p.name in ("runtime_source.pleb", "standard_source.pleb"):
+                if p.name in ("runtime_source.pleb", "standard_source.pleb", "vm_source.pleb"):
                     continue
                 if set(p.relative_to(tmp).parts) & {"diagnostic-tests", "negative"}:
                     continue

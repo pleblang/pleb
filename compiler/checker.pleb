@@ -95,6 +95,8 @@ struct Checker {
     present:        list<int>,
     nonzero:        list<int>,
     law_goal:       bool,
+    pure_depth:     int,
+    pure_saved:     list<int>,
     tasks:          list<Task>,
     values:         list<str>,
     slots:          list<(list<int>, list<int>, bool)>,
@@ -1742,6 +1744,8 @@ func name_type(c: &mut Checker, name: str) err {
         c.marks = []
         c.nonzero = []
         c.law_goal = false
+        c.pure_saved.push(c.pure_depth.clone())
+        c.pure_depth = 0
         c.resolving.push(name.clone())
         c.current.push(constant_id)
         push(c, "constant-end", 0, "", 0, 0, name)
@@ -1852,6 +1856,10 @@ func unary(c: &mut Checker, id: int, expected: str, branches: bool) err {
     inner := ""
     if is_reference(expected.clone()) { inner = reference_inner(expected) }
     if op == "&mut" {
+        if c.pure_depth > 0 {
+            return fail(c, "E104", "mutable borrow is not allowed inside a law or loop invariant",
+                    "remove &mut so the law or invariant stays read-only")
+        }
         root := place_root(c, operand.clone())
         if root != "" {
             invalidate_presence(c, root.clone())
@@ -2772,6 +2780,13 @@ func statement(c: &mut Checker, id: int) err {
         push_expr(c, row.4[0].clone(), "")
         return noerr
     }
+    if kind == "invariant" {
+        c.pure_depth = c.pure_depth + 1
+        push(c, "invariant-end", 0, "", 0, 0, "")
+        push(c, "pop", 0, "", 0, 0, "")
+        push_expr(c, row.4[0].clone(), "bool")
+        return noerr
+    }
     if kind == "assign" { return assign(c, id) }
     if kind == "if" {
         push(c, "if-statement-mid", id, "", 0, 0, "")
@@ -2923,6 +2938,40 @@ func record_call(c: &mut Checker, callee: int, ty: str) {
     graph_edge(c, "signature", 0, ty, span)
 }
 
+func patch_invariants_for_analysis(nodes: &list<Node>) list<Node> {
+    has_inv := false
+    for row in nodes.clone() {
+        if row.0 == "invariant" {
+            has_inv = true
+            break
+        }
+    }
+    if !has_inv { return nodes.clone() }
+    out: list<Node>
+    for row in nodes.clone() {
+        if row.0 == "invariant" {
+            out.push(("expression-statement", row.1, row.2, row.3, row.4))
+        } else if row.0 == "block" {
+            expanded: list<int>
+            for child_id in row.4 {
+                if child_id >= 0 && child_id < nodes.len() && nodes[child_id.clone()].0 ==
+                        "invariant" {
+                    # Duplicate invariant expression-statement so ownership::check rejects any move
+                    # inside an invariant even when the loop body does not reuse the variable.
+                    expanded.push(child_id.clone())
+                    expanded.push(child_id)
+                } else {
+                    expanded.push(child_id)
+                }
+            }
+            out.push((row.0, row.1, row.2, row.3, expanded))
+        } else {
+            out.push(row)
+        }
+    }
+    return out
+}
+
 # Run the ownership checks on a function body after its control flow.
 func ownership_check(
     c:        &mut Checker,
@@ -2935,7 +2984,8 @@ func ownership_check(
     parameter_list := node_at(c, function).4[0].clone()
     parameters     := node_at(c, parameter_list).4
     names          := parameter_names(c, parameters)
-    outcome        := ownership::check(&c.nodes, &c.spans, &c.expressions, &c.bindings, names,
+    patched        := patch_invariants_for_analysis(&c.nodes)
+    outcome        := ownership::check(&patched, &c.spans, &c.expressions, &c.bindings, names,
             function_params(ty),
             mode, owner, first, c.span.clone())
     if outcome.0 == "" { return noerr }
@@ -2945,7 +2995,8 @@ func ownership_check(
 
 # Run the control-flow checks on a body the checker has just checked.
 func control_check(c: &mut Checker, mode: str, owner: int, first: int) err {
-    outcome := control::check(&c.nodes, &c.spans, &c.expressions, &c.bindings, mode, owner, first,
+    patched := patch_invariants_for_analysis(&c.nodes)
+    outcome := control::check(&patched, &c.spans, &c.expressions, &c.bindings, mode, owner, first,
             c.result.clone(), c.span.clone())
     if outcome.0 == "" { return noerr }
     c.problem = outcome
@@ -3345,6 +3396,8 @@ func continuation(c: &mut Checker, task: Task) err {
         c.current.pop()
         ty := peek(c)
         restore_context(c)
+        saved_pure := c.pure_saved.pop()
+        c.pure_depth = if saved_pure.is_some { saved_pure.value } else { 0 }
         kept: list<str>
         for name in c.resolving.clone() {
             if name != task.5 { kept.push(name) }
@@ -3353,8 +3406,17 @@ func continuation(c: &mut Checker, task: Task) err {
         c.constant_types.put(task.5.clone(), ty)
         return noerr
     }
+    if action == "invariant-end" {
+        if c.pure_depth > 0 { c.pure_depth = c.pure_depth - 1 }
+        return noerr
+    }
     if action == "law-end" {
         c.law_goal = false
+        end_scope(c)
+        return noerr
+    }
+    if action == "check-law-end" {
+        if c.pure_depth > 0 { c.pure_depth = c.pure_depth - 1 }
         end_scope(c)
         return noerr
     }
@@ -3440,6 +3502,8 @@ func new_checker(nodes: list<Node>, external: map<str, map<str, str>>) Checker {
             present: [],
             nonzero: [],
             law_goal: false,
+            pure_depth: 0,
+            pure_saved: [],
             tasks: [],
             values: [],
             slots: [],
@@ -3639,6 +3703,42 @@ func check_module_full(
             for name, position in names { bind_local(&mut c, name, types[position].clone()) }
             c.law_goal = true
             push(&mut c, "law-end", 0, "", 0, 0, "")
+            push(&mut c, "pop", 0, "", 0, 0, "")
+            push_expr(&mut c, goal.clone(), "bool")
+            law_error := run(&mut c)
+            if law_error != noerr { return exported, empty_exports, [], no_graph(), problem_error(c.problem.clone()) }
+            goal_error := control_check(&mut c, "expression", goal, 0)
+            if goal_error != noerr { return exported, empty_exports, [], no_graph(), problem_error(c.problem.clone()) }
+        } else if row.0 == "check-law" {
+            binders: list<int>
+            goal := -1
+            for child in row.4.clone() {
+                kind := node_at(&mut c, child.clone()).0
+                if kind == "parameter" {
+                    binders.push(child)
+                } else if goal < 0 {
+                    goal = child
+                }
+            }
+            types, problem := parameter_types(&mut c, binders.clone())
+            if problem != noerr { return exported, empty_exports, [], no_graph(), problem_error(c.problem.clone()) }
+            for bty in types.clone() {
+                if is_reference(bty.clone()) || bty == "err" || bty.starts_with("channel<") ||
+                        bty.starts_with("handle<") {
+                    b_err := fail(&mut c, "E104",
+                            "check law binder must be a value type, found " + bty,
+                            "use a value type such as int, float, bool, byte, str, list, map, struct, choice, opt, or tuple")
+                    if b_err != noerr {
+                        return exported, empty_exports, [], no_graph(),
+                                problem_error(c.problem.clone())
+                    }
+                }
+            }
+            begin_scope(&mut c)
+            names := parameter_names(&mut c, binders)
+            for name, position in names { bind_local(&mut c, name, types[position].clone()) }
+            c.pure_depth = c.pure_depth + 1
+            push(&mut c, "check-law-end", 0, "", 0, 0, "")
             push(&mut c, "pop", 0, "", 0, 0, "")
             push_expr(&mut c, goal.clone(), "bool")
             law_error := run(&mut c)

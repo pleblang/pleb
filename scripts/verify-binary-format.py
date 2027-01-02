@@ -310,6 +310,10 @@ def verify_macho(path, expected_cpu, expected_page, is_x64):
     assert code_limit == sig_off
     expected_slots = (code_limit + 4095) // 4096
     assert n_code == expected_slots, f"expected {expected_slots} slots, got {n_code}"
+    code_limit64, exec_seg_base, exec_seg_limit, exec_seg_flags = struct.unpack_from(
+        ">QQQQ", data, cd_off + 56
+    )
+    assert code_limit64 == 0 and exec_seg_base == 0 and exec_seg_limit == segments["__TEXT"][3] and exec_seg_flags == 1
     for i in range(n_code):
         page = data[i * 4096:min((i + 1) * 4096, code_limit)]
         actual = hashlib.sha256(page).digest()

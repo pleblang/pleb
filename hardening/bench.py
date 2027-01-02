@@ -37,6 +37,17 @@ FULL_WORKLOADS = {
     "zlib_decompress": (None, BENCH_V2, []),
 }
 
+VM_WORKLOADS = {
+    "squares": (b"9000450005000\n", BENCH, []),
+    "filter": (b"1563750\n", BENCH, []),
+    "nbody": (None, BENCH_V2, []),
+    "map_churn": (b"4000 13496500\n", BENCH_V2, []),
+    "json_roundtrip": (None, BENCH_V2, []),
+    "sha256_throughput": (None, BENCH_V2, ["-l", str(ROOT / "compiler")]),
+    "zlib_decompress": (None, BENCH_V2, []),
+    "invariant_sim": (None, BENCH_V2, []),
+}
+
 
 def run_timed(args, env, output=False, cwd=None):
     start = time.perf_counter()
@@ -100,11 +111,107 @@ def measure_self_host(pleb, env):
     }
 
 
+def run_vm_suite(pleb, args, env, tmp):
+    noop = tmp / "noop.pleb"
+    noop.write_text("func main() err { return noerr }\n", encoding="utf-8")
+    noop_times = []
+    for _ in range(args.samples):
+        dt, _ = run_timed([str(pleb), "run", "--vm", str(noop)], env, output=True)
+        noop_times.append(dt)
+    vm_startup_ms = round(1000.0 * statistics.median(noop_times), 3)
+    print(f"vm_startup_ms={vm_startup_ms:.3f}")
+    print(
+        "workload,mode,median_build_ms,median_execute_ms,p95_execute_ms,"
+        "max_rss_mib,binary_kb,stdout_parity"
+    )
+    records = []
+    for name, (expected, src_dir, pleb_extra) in VM_WORKLOADS.items():
+        source = src_dir / f"{name}.pleb"
+        if not source.is_file():
+            continue
+        reference = expected
+        modes = [
+            ("native-O2", [str(pleb), "build", str(source), "-O2", *pleb_extra, "-o"], True),
+            ("native-O0", [str(pleb), "build", str(source), "-O0", *pleb_extra, "-o"], True),
+            ("run-vm", [str(pleb), "run", "--vm", *pleb_extra, str(source)], False),
+            ("build-vm", [str(pleb), "build", "--vm", str(source), *pleb_extra, "-o"], True),
+            (
+                "build-vm-noinv",
+                [str(pleb), "build", "--vm", "--no-invariants", str(source), *pleb_extra, "-o"],
+                True,
+            ),
+        ]
+        for mode, cmd, is_build in modes:
+            if is_build:
+                binary = tmp / f"{name}-{mode}"
+                build_cmd = [*cmd, str(binary)]
+                run_timed(build_cmd, env)
+                compile_times = [run_timed(build_cmd, env)[0] for _ in range(args.samples)]
+                med_c = 1000.0 * statistics.median(compile_times)
+                exec_cmd = [str(binary)]
+                bsize_kb = round(binary.stat().st_size / 1024.0, 1)
+            else:
+                med_c = 0.0
+                exec_cmd = cmd
+                bsize_kb = 0.0
+            run_times = []
+            rss_mib = None
+            is_vm_mode = mode in ("run-vm", "build-vm", "build-vm-noinv")
+            first_start = time.perf_counter()
+            first_res = subprocess.run(
+                ["/usr/bin/time", "-f", "MAXRSS_KB=%M", *exec_cmd],
+                check=True,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            first_elapsed = time.perf_counter() - first_start
+            first_stdout = first_res.stdout
+            m_rss = re.search(rb"MAXRSS_KB=(\d+)", first_res.stderr)
+            if m_rss:
+                rss_mib = int(m_rss.group(1)) / 1024.0
+            if reference is None:
+                reference = first_stdout
+            elif first_stdout != reference:
+                raise SystemExit(
+                    f"PARITY MISMATCH {name}/{mode}: got {first_stdout!r}, expected {reference!r}"
+                )
+            if is_vm_mode and first_elapsed >= 5.0:
+                run_times.append(first_elapsed)
+            else:
+                for _ in range(args.samples):
+                    elapsed, stdout = run_timed(exec_cmd, env, output=True)
+                    if stdout != reference:
+                        raise SystemExit(
+                            f"PARITY MISMATCH {name}/{mode}: got {stdout!r}, expected {reference!r}"
+                        )
+                    run_times.append(elapsed)
+            med_e = 1000.0 * statistics.median(run_times)
+            p95_e = 1000.0 * p95(run_times)
+            if rss_mib is None:
+                rss_mib = max_rss_kb(exec_cmd, env) / 1024.0
+            print(
+                f"{name},{mode},{med_c:.3f},{med_e:.3f},{p95_e:.3f},"
+                f"{rss_mib:.1f},{bsize_kb:.1f},OK"
+            )
+            records.append({
+                "workload": name,
+                "mode": mode,
+                "median_build_ms": round(med_c, 3),
+                "median_execute_ms": round(med_e, 3),
+                "p95_execute_ms": round(p95_e, 3),
+                "max_rss_mib": round(rss_mib, 1),
+                "binary_kb": bsize_kb,
+                "stdout_parity": True,
+            })
+    return records, vm_startup_ms
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--pleb", type=Path, default=None, help="path to self-hosted pleb executable")
-    parser.add_argument("--suite", choices=("core", "full"), default="core")
+    parser.add_argument("--suite", choices=("core", "full", "vm"), default="core")
     parser.add_argument("--self-host", action="store_true", help="measure Stage 2 -> Stage 3 time, RSS, binary size")
     parser.add_argument("--json", dest="json_out", type=Path, default=None, help="write structured JSON report")
     args = parser.parse_args()
@@ -122,6 +229,27 @@ def main():
         raise SystemExit(f"expected an executable pleb compiler at {pleb}")
     os.chdir(ROOT)
     print(subprocess.check_output([pleb, "--version"], text=True).splitlines()[0])
+    if args.suite == "vm":
+        with tempfile.TemporaryDirectory(prefix="pleb-bench-vm-") as directory:
+            tmp = Path(directory)
+            env = dict(os.environ)
+            env["PLEB_CACHE_DIR"] = str(tmp / "pleb-cache")
+            records, vm_startup_ms = run_vm_suite(pleb, args, env, tmp)
+        if args.json_out is not None:
+            args.json_out.write_text(
+                json.dumps(
+                    {
+                        "suite": "vm",
+                        "samples": args.samples,
+                        "vm_startup_ms": vm_startup_ms,
+                        "results": records,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+        return
     print(subprocess.check_output(["rustc", "--version"], text=True).strip())
     print(subprocess.check_output(["go", "version"], text=True).strip())
     if args.suite == "full":

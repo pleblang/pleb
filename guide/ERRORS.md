@@ -50,7 +50,7 @@ Syntax errors stop the compile. No further phases run.
 | Code  | Name                     | Message                                  | Suggestion                                            |
 |-------|--------------------------|------------------------------------------|-------------------------------------------------------|
 | E101  | unreachable code         | code after `return` in same block         | remove it                                             |
-| E104  | break outside loop       | `break` with no enclosing loop            | remove it                                             |
+| E104  | misplaced loop invariant / break outside loop | `break` with no enclosing loop, or `invariant { ... }` outside the top of a `for` loop body | remove it or move `invariant { ... }` immediately after the `for` loop's `{` |
 | E105  | missing else in if-expr  | `if` used as expression lacks `else`      | add an `else` branch                                  |
 | E106  | recursion detected       | `f` calls itself directly or via a call cycle | the call graph must be acyclic; restructure to remove the cycle |
 
@@ -65,8 +65,8 @@ Syntax errors stop the compile. No further phases run.
 | E205  | mismatched goal          | proved `a == b`, goal is `a == c`        | adjust the goal or the proof                          |
 | E206  | law not applicable       | law's binders do not match the goal      | instantiate differently                               |
 | E207  | circular proof           | law A proves law B proves law A          | break the cycle with a base case                      |
-| E208  | law over partial func    | law refers to a function that can diverge | the law's subject must be total; bound the loop or remove it |
-| E209  | law over loop function   | law refers to a function containing a `for` loop | the proof checker only supports the loop-free fragment; verify with tests instead |
+| E208  | law over partial func    | static `law` refers to `float`, `map`, or a partial function | keep static `law`s pure, or use `check law` under `pleb test --vm` (`ENFORCED`, not `PROVED`) |
+| E209  | law over loop function   | static `law` refers to a function containing a `for` loop | keep static `law`s loop-free, or use `check law` / `invariant { ... }` under `--vm` |
 
 ## W1xx — lint warnings
 
