@@ -51,7 +51,7 @@ On allocation-heavy stuff it's still slow: `json_roundtrip` takes `85.6 ms` vs G
 ## Where it's at
 
 - [play.pleblang.org](https://play.pleblang.org) is a 2.6 MB static Pleb HTTP server running user jobs inside `nsjail` + seccomp-bpf + cgroup v2.
-- `v0.9` treats Linux and Windows x86-64 as Tier 1. ARM64 Linux and macOS cross-emitters are in-tree and planned for `v1.0`.
+- `v0.9` treats Linux and Windows x86-64 as Tier 1. macOS Tier 1 support and further deterministic IR VM (`--vm`) optimizations (bringing deterministic execution on top of laws) are landing in `v0.9.x` before `v1.0`; `linux-aarch64` Tier 1 and unboxed containers are planned for `v1.0`.
 - The pure-Pleb crypto stack (Ed25519, X25519, ChaCha20, AES-GCM, SHA-256, TLS 1.3) passes RFC vectors and OpenSSL tests, but hasn't been externally audited.
 
 If you want to try it locally: `curl -fsSL https://pleblang.org/install.sh | sh` (or `irm https://pleblang.org/install.ps1 | iex` on Windows).

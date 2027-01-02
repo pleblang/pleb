@@ -2,7 +2,7 @@
 
 Pleb is a statically typed, self-hosted compiled language. It uses move-by-default ownership with scoped borrows over copy-on-write storage, explicit `(value, err)` error handling, an acyclic call graph (no recursion), canonical formatting (`pleb fmt`), and loop-free `law` declarations whose certificates replay in Lean `4.34.0`.
 
-The compiler emits native ELF64 and PE32+ binaries directly with no LLVM, C compiler, or external linker (direct syscalls on Linux; system DLL imports on Windows). `v0.9` supports `linux-x86_64` and `windows-x86_64`. Cross-emitters for `linux-aarch64`, `macos-aarch64`, and `macos-x86_64` exist today and are targeted for Tier 1 support in `v1.0`.
+The compiler emits native ELF64 and PE32+ binaries directly with no LLVM, C compiler, or external linker (direct syscalls on Linux; system DLL imports on Windows). `v0.9` supports `linux-x86_64` and `windows-x86_64`. macOS (`macos-aarch64`, `macos-x86_64`) Tier 1 support and further deterministic IR VM (`--vm`) optimizations are targeted for `v0.9.x` before `v1.0`, with `linux-aarch64` Tier 1 planned for `v1.0`.
 
 ## Hello, world
 

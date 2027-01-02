@@ -63,16 +63,17 @@ pleb fmt clamp.pleb
 - Ownership uses move-by-default semantics with scoped `&` and `&mut` borrows over copy-on-write storage. References cannot be stored in structs (`E033`) or returned from functions (`E034`), so there are no lifetime annotations and no `unsafe` blocks.
 - Recoverable failures use `(value, err)` or `err` with mandatory checking in the same block (`E005`). There are no exceptions. Out-of-bounds list and slice accesses abort at runtime. Integer and byte division require a nonzero literal or a zero-checked local variable (`E014`).
 - Call graphs are strictly acyclic (`E106`: no recursion), and there are no macros or user-defined generics. Built-in generic types are `list<T>`, `map<K, V>`, `opt<T>`, `channel<T>`, and `handle<T>`.
-- `law` blocks verify pure, loop-free functions without `map` types (`E208`, `E209`). Loop-heavy or stateful code is tested with `func test_*()`.
+- `law` blocks verify pure, loop-free functions without `map` types (`E208`, `E209`). Loop-heavy or stateful code is tested with `func test_*()`, and deterministic `--vm` execution adds VM-enforced `check law` and `for`-loop `invariant` checks on top of compile-time Lean-replayed `law`s.
 - There is no FFI. The compiler emits native ELF64 and PE32+ executables directly without LLVM, a C compiler, or an external linker (direct syscalls on Linux; system DLL imports on Windows).
 - `pleb fmt` enforces a single canonical layout.
 
-## Platform support
+## Platform support and roadmap
 
-| Release | Targets | Notes |
+| Release | Targets & Focus | Notes |
 | --- | --- | --- |
-| `v0.9` | `linux-x86_64`, `windows-x86_64` | Native self-hosted builds, `std/os`, `std/net` (Linux syscalls / Winsock2), `std/net/http`, `std/crypto/tls`, `std/task`, `pleb test`. Linux-only `epoll`, Unix sockets, and X11 `window` return unsupported errors on Windows until `v1.0`. |
-| `v1.0` (planned) | `linux-aarch64`, `macos-aarch64`, `macos-x86_64` | Cross-emitters exist today and pass binary-format checks, but these targets are not yet Tier 1. |
+| `v0.9` (current) | `linux-x86_64`, `windows-x86_64` | Tier 1 native self-hosted builds, `std/os`, `std/net` (Linux syscalls / Winsock2), `std/net/http`, `std/crypto/tls`, `std/task`, `pleb test`. Linux-only `epoll`, Unix sockets, and X11 `window` return unsupported errors on Windows. |
+| `v0.9.x` (pre-`v1.0`) | `macos-aarch64`, `macos-x86_64`, deterministic `--vm` | Promoting macOS Mach-O64 targets to Tier 1 native CI before `v1.0`, plus further deterministic IR VM (`--vm`) optimizations so deterministic execution, `check law`, and loop `invariant` enforcement layer cleanly on top of Lean-replayed `law`s. |
+| `v1.0` (planned) | `linux-aarch64`, unboxed containers | Promoting `linux-aarch64` (cross-emitter in-tree today) to Tier 1 native CI, unboxed numeric/struct containers, and `v1.0` language/stdlib stability. |
 
 ## Standard library and tooling
 

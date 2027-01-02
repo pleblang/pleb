@@ -602,7 +602,7 @@ def main() -> int:
   <div class="card-grid">
     <div class="card"><h3>59 Stdlib Modules</h3><p>{total_funcs} functions across I/O, OS, TCP/UDP/HTTP, TLS 1.3, crypto, tasks, compression, regex, PNG, and Linux X11.</p><a href="{{rel}}pkg/index.html">Packages</a></div>
     <div class="card"><h3>{total_laws} Stdlib Laws</h3><p>Checked by the compiler and replayed in Lean <code>4.34.0</code>, alongside 77 soundness theorems.</p><a href="{{rel}}docs/spec/index.html">Spec</a></div>
-    <div class="card"><h3>Direct Native Output</h3><p>Emits ELF64 and PE32+ binaries without LLVM, a C compiler, or an external linker. <code>v0.9</code> targets <code>linux-x86_64</code> and <code>windows-x86_64</code>.</p><a href="{{rel}}docs/benchmarks/index.html">Benchmarks</a></div>
+    <div class="card"><h3>Direct Native Output</h3><p>Emits ELF64 and PE32+ binaries without LLVM, a C compiler, or an external linker. <code>v0.9</code> targets <code>linux-x86_64</code> and <code>windows-x86_64</code>; macOS Tier 1 and deterministic <code>--vm</code> optimizations land in <code>v0.9.x</code>.</p><a href="{{rel}}docs/benchmarks/index.html">Benchmarks</a></div>
     <div class="card"><h3>Tooling &amp; Reference</h3><p>Built-in <code>pleb lsp</code>, <code>--format json</code> diagnostics, and compact <code>/llms.txt</code> reference files.</p><a href="{{rel}}llms.txt">/llms.txt</a></div>
   </div>
   <h2>Quick Start</h2>
