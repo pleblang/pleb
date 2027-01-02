@@ -242,4 +242,4 @@ See `/pkg/` or run `pleb doc --std` for full signatures.
 - `pleb lsp`: stdio Language Server Protocol server (diagnostics, hover, definitions, symbols, formatting, quick-fixes).
 - `pleb doc [path...] [--std] [--format html|json] [-o path]`: generate HTML or JSON docs.
 - `pleb init [--ai] [--claude] [directory | module-path]`: initialize a v1 project or v2 `pleb.toml` module.
-- `pleb get <module>[@<version>]` and `pleb mod <tidy|verify|vendor|graph|why <module>>`: Minimal Version Selection with `pleb.sum` (`h1:` and `laws:` entries) and offline `vendor/`. `PLEB_PROXY` defaults to `direct` (Git) and also accepts comma-separated `https://`, `http://`, or `file://` proxies, or `off`.
+- `pleb get <module>[@<version>]` and `pleb mod <tidy|verify|vendor|graph|why <module>>`: Minimal Version Selection with `pleb.sum` (`h1:` and `laws:` entries) and offline `vendor/`. `PLEB_PROXY` defaults to `direct` (Git) and also accepts comma-separated `https://`, `http://`, or `file://` proxies, or `off`. An exact `@<version>` replaces the recorded one, also when it is older. Builds never download: after cloning a project, run `pleb mod verify` first.

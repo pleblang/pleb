@@ -986,15 +986,54 @@ func git_fetch_module(mod_path: str, ver: str, target_dir: str) err {
         if io::kind(sub_dir.clone(), true) == "dir" {
             src_dir = sub_dir
         } else if sub_is_maj && io::exists(paths::join(clone_dir.clone(), "pleb.toml")) {
-            src_dir = clone_dir
+            src_dir = clone_dir.clone()
         } else {
             remove_tree_best_effort(tmp_dir)
             return error("mod: subdirectory %s not found in %s@%s", subdir, mod_path, ver)
         }
     }
+    if subdir != "" && !sub_is_maj {
+        whole := needs_whole(mod_path.clone(), subdir, clone_dir, src_dir.clone())
+        if whole != "" {
+            remove_tree_best_effort(tmp_dir)
+            return error("mod: %s uses other parts of %s; get the whole module with `pleb get %s`",
+                    mod_path,
+                    whole.clone(), whole)
+        }
+    }
     copy_err := copy_tree(src_dir, target_dir)
     remove_tree_best_effort(tmp_dir)
     return copy_err
+}
+
+# A subdirectory without a pleb.toml belongs to the module at the root of its
+# repository, and may import its siblings by that module's name. Alone it does
+# not build then. Returns the name of the module in that case, and "" if not.
+func needs_whole(mod_path: str, subdir: str, clone_dir: str, src_dir: str) str {
+    root_manifest := paths::join(clone_dir, "pleb.toml")
+    if io::exists(paths::join(src_dir.clone(), "pleb.toml")) || !io::exists(root_manifest.clone()) { return "" }
+    src, re := io::read_file(root_manifest)
+    if re != noerr { return "" }
+    pn, root_mod, pv, pd, vd, rep, pe := manifest::parse_v2(src)
+    if pe != noerr || root_mod.clone() + "/" + subdir != mod_path { return "" }
+    parts := root_mod.split("/")
+    short := parts[parts.len() - 1].clone()
+    # A folder or file of its own by that name comes first.
+    own := paths::join(src_dir.clone(), short.clone())
+    if io::exists(own.clone()) || io::exists(own + ".pleb") { return "" }
+    files, we := walk_rel_files(src_dir.clone())
+    if we != noerr { return "" }
+    for rel in files {
+        if !rel.ends_with(".pleb") || rel.ends_with("_test.pleb") { continue }
+        text, te := io::read_file(paths::join(src_dir.clone(), rel))
+        if te != noerr { continue }
+        imports, ie := parser::import_paths(text)
+        if ie != noerr { continue }
+        for name in imports {
+            if name == short || name.starts_with(short.clone() + "/") { return root_mod }
+        }
+    }
+    return ""
 }
 
 # ---------------------------------------------------------------------------
@@ -1306,7 +1345,8 @@ func get_command(arguments: list<str>) err {
     if !manifest::valid_module_path(mod_path.clone()) {
         return error("mod: invalid module path %s", mod_path)
     }
-    if ver == "" || ver == "latest" {
+    exact := ver != "" && ver != "latest"
+    if !exact {
         v, ve := fetch_latest_version(mod_path.clone())
         if ve != noerr { return ve }
         ver = v
@@ -1317,14 +1357,25 @@ func get_command(arguments: list<str>) err {
     if le != noerr { return le }
     ver_deps := vd
     existing := ver_deps.get(mod_path.clone())
+    ver_deps.put(mod_path.clone(), ver.clone())
     if existing.is_some {
-        ver_deps.put(mod_path.clone(), manifest::max_semver(existing.value, ver.clone()))
-    } else {
-        ver_deps.put(mod_path.clone(), ver.clone())
+        if !exact { ver_deps.put(mod_path.clone(), manifest::max_semver(existing.value, ver.clone())) }
     }
     root_lbl := if mp != "" { mp.clone() } else { pn.clone() }
     selected, edges, me := mvs_resolve(root.clone(), root_lbl, &ver_deps, &rep)
     if me != noerr { return me }
+    chosen := selected.get(mod_path.clone())
+    if chosen.is_some {
+        got := chosen.value
+        if exact && got != ver {
+            for edge in edges {
+                if edge.1 == mod_path && edge.2 == got {
+                    return error("mod: cannot use %s@%s: %s requires %s", mod_path, ver, edge.0,
+                            got)
+                }
+            }
+        }
+    }
     sum_path := paths::join(root.clone(), "pleb.sum")
     sums, se := read_sum(sum_path.clone())
     if se != noerr { return se }

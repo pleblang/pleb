@@ -213,6 +213,19 @@ func resolve(from: str, name: str, package: &Manifest, search: &list<str>, env_p
     return opt.none, noerr
 }
 
+# Tells how to get a module that pleb.toml requires and the cache does not hold.
+func download_hint(package: &Manifest, first: str) str {
+    dependency := package.2.get(first)
+    cache      := pkg_cache_dir()
+    if dependency.is_some {
+        base := joined(package.0.clone(), dependency.value)
+        if cache != "" && base.starts_with(cache + "/") && !io::exists(base.clone()) {
+            return ": it is in pleb.toml but not downloaded; run `pleb mod verify` to download it"
+        }
+    }
+    return ""
+}
+
 func prepare_with_source(path: str, source: str, search: &list<str>, env_paths: &list<str>,
         root_override: &map<str, str>, rows: &mut list<(str, str)>) (Frame, err) {
     imports, import_error := parser::import_paths(source.clone())
@@ -239,7 +252,8 @@ func prepare_with_source(path: str, source: str, search: &list<str>, env_paths: 
         if target.is_some {
             rows.push((alias, target.value))
         } else {
-            return ("", "", 0, 0, 0), error("%s: E007 module %s is not defined", path, name)
+            return ("", "", 0, 0, 0), error("%s: E007 module %s is not defined%s", path, name,
+                    download_hint(&package, parts[0].clone()))
         }
     }
     return (path, source, first.clone(), rows.len(), first), noerr
