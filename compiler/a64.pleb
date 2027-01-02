@@ -432,6 +432,20 @@ func fdiv_d(asm: &mut Asm, dst: int, lhs: int, rhs: int) {
     emit(asm, 0x1e601800 + rhs * 65536 + lhs * 32 + dst)
 }
 
+func fsqrt_d(asm: &mut Asm, dst: int, src: int) {
+    emit(asm, 0x1e61c000 + src * 32 + dst)
+}
+
+# scvtf dreg, xreg (signed 64-bit, rounds to nearest even).
+func scvtf_d(asm: &mut Asm, dreg: int, xreg: int) {
+    emit(asm, 0x9e620000 + xreg * 32 + dreg)
+}
+
+# fcvtzs xreg, dreg (truncates; out-of-range values saturate).
+func fcvtzs_d(asm: &mut Asm, xreg: int, dreg: int) {
+    emit(asm, 0x9e780000 + dreg * 32 + xreg)
+}
+
 func frintz_d(asm: &mut Asm, dst: int, src: int) {
     emit(asm, 0x1e65c000 + src * 32 + dst)
 }

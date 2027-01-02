@@ -261,6 +261,18 @@ func subsd(asm: &mut Asm, dst: int, src: int) { sse_sd(asm, 0x5c, dst, src) }
 func mulsd(asm: &mut Asm, dst: int, src: int) { sse_sd(asm, 0x59, dst, src) }
 func divsd(asm: &mut Asm, dst: int, src: int) { sse_sd(asm, 0x5e, dst, src) }
 
+func sqrtsd(asm: &mut Asm, dst: int, src: int) { sse_sd(asm, 0x51, dst, src) }
+
+# cvtsi2sd xmm, gpr (signed 64-bit, rounds to nearest even).
+func cvtsi2sd(asm: &mut Asm, xmm: int, gpr: int) {
+    append(asm, [0xf2, rex(true, xmm.clone(), gpr.clone()), 0x0f, 0x2a, direct(xmm, gpr)])
+}
+
+# cvttsd2si gpr, xmm (truncates; NaN and out-of-range values give INT64_MIN).
+func cvttsd2si(asm: &mut Asm, gpr: int, xmm: int) {
+    append(asm, [0xf2, rex(true, gpr.clone(), xmm.clone()), 0x0f, 0x2c, direct(gpr, xmm)])
+}
+
 func ucomisd(asm: &mut Asm, lhs: int, rhs: int) {
     append(asm, [0x66, 0x0f, 0x2e, direct(lhs, rhs)])
 }

@@ -86,7 +86,10 @@ func sign_int(n: int) int {
 
 # Absolute value of a float (clears sign bit).
 func abs(x: float) float {
-    return copysign(x, 1.0)
+    if is_nan(x.clone()) { return copysign(x, 1.0) }
+    if x < 0.0 { return 0.0 - x }
+    # Adding zero turns -0.0 into 0.0.
+    return x + 0.0
 }
 
 # Minimum of two floats (propagating NaN).
@@ -118,7 +121,9 @@ func trunc(x: float) float {
     if abs(x.clone()) >= 4503599627370496.0 { return x }
     iv, problem := trunc_int(x.clone())
     if problem != noerr { return x }
-    return copysign(from_int(iv), x)
+    # A zero result keeps the sign of x.
+    if iv == 0 { return x * 0.0 }
+    return from_int(iv)
 }
 
 # Largest integer <= x as float.
@@ -150,21 +155,10 @@ func fmod(x: float, y: float) float {
     return x % y
 }
 
-# Double-precision square root using Newton-Raphson iterations from exact exponent seed.
+# Correctly rounded square root. NaN for a negative x.
 func sqrt(x: float) float {
-    if is_nan(x.clone()) { return x }
     if x < 0.0 { return nan() }
-    if x == 0.0 || is_inf(x.clone()) { return x }
-    # Seed initial guess by halving IEEE-754 exponent.
-    xb   := float_to_bits(x.clone())
-    exp  := (xb / 4503599627370496) - 1023
-    half := if exp >= 0 { exp / 2 } else { (exp - 1) / 2 }
-    g    := bits_to_float((half + 1023) * 4503599627370496)
-    if g <= 0.0 { g = 1.0 }
-    for i := 0; i < 8; i = i + 1 {
-        g = 0.5 * (g.clone() + x.clone() / g)
-    }
-    return g
+    return math::sqrt(x)
 }
 
 # Cube root of x via Newton-Raphson.

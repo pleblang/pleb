@@ -255,7 +255,13 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             if at_int(&fixed_tags, a.clone()) == b && b != 0 {
                 x86::set(asm, rdx, c)
                 x86::store(asm, rbp, payload_offset(a.clone()), rdx)
-                fcache_evict(&mut fcache, a)
+                if b == tag_float {
+                    da := 2 + a.clone() % 4
+                    x86::movq_to_xmm(asm, da.clone(), rdx)
+                    fcache[da - 2] = a
+                } else {
+                    fcache_evict(&mut fcache, a)
+                }
             } else {
                 x86::set(asm, rax, b)
                 x86::set(asm, rdx, c)
@@ -715,6 +721,19 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
         } else if op == "rt" {
             # A runtime function written in Pleb takes each value as two int
             # arguments (tag, payload) and returns each result the same way.
+            fast := 0
+            if text.starts_with(runtime.clone()) {
+                fast = math_fast(asm, &types, text.slice(runtime.len(), text.len()), b.clone(),
+                        c.clone(), &operands, uid.clone() + ".slow")
+            }
+            if fast == 2 {
+                fcache_evict(&mut fcache, b)
+                continue
+            }
+            if fast == 1 {
+                x86::jump(asm, uid.clone() + ".done")
+                x86::label(asm, uid.clone() + ".slow")
+            }
             if c > 0 { x86::sub_imm(asm, rsp, 32 * c) }
             for index := operands.len() - 1; index >= 0; index = index - 1 {
                 argument := operands[index.clone()].clone()
@@ -729,6 +748,7 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
                 assign(asm, &types, b + index, true)
             }
             if c > 0 { x86::add_imm(asm, rsp, 32 * c) }
+            if fast == 1 { x86::label(asm, uid + ".done") }
             fcache_clear(&mut fcache)
         } else if op == "record" {
             record(asm, &types, a.clone(), b, c, text, operands)
@@ -768,6 +788,67 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             if a >= 0 { fcache_clear(&mut fcache) }
         }
     }
+}
+
+# The host/math routines that are one machine instruction for ordinary
+# operands. Values the instruction cannot handle (a big int, NaN, a magnitude
+# of 2^63 or more) branch to `slow`, where the caller emits the runtime call.
+# Returns 0 when nothing was emitted, 1 when the slow path is needed, and 2
+# when the instruction covers every operand.
+func math_fast(
+    asm:      &mut Asm,
+    types:    &list<str>,
+    routine:  str,
+    b:        int,
+    c:        int,
+    operands: &list<int>,
+    slow:     str
+) int {
+    if operands.len() != 1 { return 0 }
+    source := at_int(operands, 0)
+    if routine == "sqrt" && c == 1 {
+        x86::load_sd(asm, 0, rbp, payload_offset(source))
+        x86::sqrtsd(asm, 0, 0)
+        x86::movq_from_xmm(asm, rdx, 0)
+        x86::set(asm, rax, tag_float)
+        assign(asm, types, b, true)
+        return 2
+    }
+    if (routine == "int_to_float" || routine == "bits_to_float") && c == 1 {
+        load_value(asm, rax, rdx, source)
+        x86::cmp_imm(asm, rax, tag_int)
+        x86::branch(asm, cc_ne, slow)
+        if routine == "int_to_float" {
+            x86::cvtsi2sd(asm, 0, rdx)
+            x86::movq_from_xmm(asm, rdx, 0)
+        }
+        x86::set(asm, rax, tag_float)
+        assign(asm, types, b, true)
+        return 1
+    }
+    if routine == "float_to_bits" && c == 1 {
+        # A set sign bit makes the unsigned pattern a big int.
+        x86::load(asm, rdx, rbp, payload_offset(source))
+        x86::test(asm, rdx, rdx)
+        x86::branch(asm, cc_l, slow)
+        x86::set(asm, rax, tag_int)
+        assign(asm, types, b, true)
+        return 1
+    }
+    if routine == "float_to_int" && c == 2 {
+        x86::load_sd(asm, 0, rbp, payload_offset(source))
+        x86::cvttsd2si(asm, rdx, 0)
+        x86::set(asm, rcx, -9223372036854775807 - 1)
+        x86::cmp(asm, rdx, rcx)
+        x86::branch(asm, cc_e, slow)
+        x86::set(asm, rax, tag_int)
+        assign(asm, types, b.clone(), true)
+        x86::set(asm, rax, tag_err)
+        x86::set(asm, rdx, 0)
+        assign(asm, types, b + 1, true)
+        return 1
+    }
+    return 0
 }
 
 # Push a frame word as an int argument: its payload word, then the int tag.
