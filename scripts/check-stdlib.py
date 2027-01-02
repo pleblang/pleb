@@ -1465,6 +1465,136 @@ def check_shared_fd(compiler: Path, tmp: Path) -> None:
         assert r.returncode == 0 and r.stdout.strip() == "ok", (one, r.stdout, r.stderr)
 
 
+TASK_POLL_PLEB = r'''
+import std/io
+import std/net
+import std/sync
+import std/task
+import std/time
+
+func ended(mark: channel<int>, ms: int) err {
+    e := time::sleep(time::ms(ms))
+    if e != noerr { return e }
+    return mark.send(1)
+}
+
+func pair() (net::TcpConn, net::TcpConn, err) {
+    none := net::TcpConn{fd: -1, peer_host: "", peer_port: 0, closed: true}
+    l, e1 := net::listen_tcp("127.0.0.1", 0)
+    if e1 != noerr { return none.clone(), none, e1 }
+    a, e2 := net::dial_tcp("127.0.0.1", l.port.clone())
+    if e2 != noerr { return none.clone(), none, e2 }
+    b, e3 := net::accept(&l)
+    if e3 != noerr { return none.clone(), none, e3 }
+    return a, b, net::close_listener(&mut l)
+}
+
+func write_later(c: net::TcpConn, ms: int) err {
+    e1 := time::sleep(time::ms(ms))
+    if e1 != noerr { return e1 }
+    n, e2 := net::tcp_write(&c, "x".bytes())
+    return e2
+}
+
+func all() err {
+    a, b, e1 := pair()
+    if e1 != noerr { return e1 }
+    c, d, e2 := pair()
+    if e2 != noerr { return e2 }
+    fds := [a.fd.clone(), c.fd.clone()]
+    evs := [net::poll_in(), net::poll_in()]
+    # Nothing is there yet, neither now nor soon.
+    now, e3 := net::poll_fd(a.fd.clone(), net::poll_in(), 0)
+    if e3 != noerr { return e3 }
+    both, e4 := net::poll_many(fds.clone(), evs.clone(), 0)
+    if e4 != noerr { return e4 }
+    if now != 0 || both != [0, 0] { return error("something is there that nobody sent") }
+    # While a task waits for two sockets, the others on its worker go on. There are more tasks than workers.
+    began, e5 := time::monotonic_ns()
+    if e5 != noerr { return e5 }
+    mark := sync::channel<int>(1000)
+    for i := 0; i < 4 * task::workers(); i = i + 1 { h := task::spawn(ended, mark.clone(), 20) }
+    both21, e21 := net::poll_many(fds.clone(), evs.clone(), 400)
+    if e21 != noerr { return e21 }
+    after, e6 := time::monotonic_ns()
+    if e6 != noerr { return e6 }
+    if both21 != [0, 0] || after - began < 390000000 { return error("it did not wait") }
+    if mark.len() != 4 * task::workers() { return error("only %s of the others went on", mark.len().to_str()) }
+    # What comes later ends the wait, and says from where.
+    h := task::spawn(write_later, d.clone(), 30)
+    both22, e22 := net::poll_many(fds.clone(), evs.clone(), 5000)
+    if e22 != noerr { return e22 }
+    if both22 != [0, 1] { return error("the second one is ready") }
+    e7 := h.join()
+    if e7 != noerr { return e7 }
+    # And what is there is seen without waiting.
+    now23, e23 := net::poll_fd(c.fd.clone(), net::poll_in(), 0)
+    if e23 != noerr { return e23 }
+    if now23 != 1 { return error("poll_fd misses what is there") }
+    both24, e24 := net::poll_many(fds, evs, 0)
+    if e24 != noerr { return e24 }
+    if both24 != [0, 1] { return error("poll_many misses what is there") }
+    # The same one twice, for reading and for writing.
+    twice, e8 := net::poll_many([a.fd.clone(), a.fd.clone()], [net::poll_in(), net::poll_out()], 5000)
+    if e8 != noerr { return e8 }
+    if twice != [0, 4] { return error("the same one twice") }
+    # Also when it has to wait, and the others go on then too.
+    l, e9 := net::listen_tcp("127.0.0.1", 0)
+    if e9 != noerr { return e9 }
+    m, e10 := net::listen_tcp("127.0.0.1", 0)
+    if e10 != noerr { return e10 }
+    for i := 0; i < 4 * task::workers(); i = i + 1 { h2 := task::spawn(ended, mark.clone(), 20) }
+    both25, e25 := net::poll_many([l.fd.clone(), l.fd.clone()], [net::poll_in(), net::poll_in()], 400)
+    if e25 != noerr { return e25 }
+    if both25 != [0, 0] || mark.len() != 8 * task::workers() { return error("the same one twice, with a wait") }
+    # Several wait without end and one of them takes what came. The others go on waiting.
+    back := sync::channel<int>(100)
+    for i := 0; i < 8; i = i + 1 { h3 := task::spawn(taker, l.clone(), m.fd.clone(), back.clone()) }
+    e11 := time::sleep(time::ms(50))
+    if e11 != noerr { return e11 }
+    for i := 1; i <= 3; i = i + 1 {
+        k, e12 := net::dial_tcp("127.0.0.1", l.port.clone())
+        if e12 != noerr { return e12 }
+        e13 := time::sleep(time::ms(100))
+        if e13 != noerr { return e13 }
+        if back.len() != i { return error("%s of them came back for %s connections", back.len().to_str(), i.to_str()) }
+    }
+    for back.len() > 0 {
+        seen, e14 := back.recv()
+        if e14 != noerr { return e14 }
+        if seen != 1 { return error("one came back with nothing") }
+    }
+    return noerr
+}
+
+# Waits without end for one of two listeners, and takes the connection if nobody else has.
+func taker(l: net::TcpListener, other: int, back: channel<int>) err {
+    e1 := net::set_listener_nonblocking(&l, true)
+    if e1 != noerr { return e1 }
+    for {
+        came, e2 := net::poll_many([l.fd.clone(), other.clone()], [net::poll_in(), net::poll_in()], -1)
+        if e2 != noerr { return e2 }
+        if came == [0, 0] { return back.send(0) }
+        c, got, e3 := net::accept_nb(&l)
+        if e3 != noerr { return e3 }
+        if got { return back.send(1) }
+    }
+}
+
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    return io::print("ok")
+}
+'''
+
+
+def check_task_poll(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, TASK_POLL_PLEB, "task_poll", tmp, [])
+    assert out.strip() == "ok", out
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2294,6 +2424,10 @@ def main() -> int:
         # 8. Tasks that wait for the same descriptor
         check_shared_fd(compiler, tmp)
         print("  [ok] tasks waiting for one descriptor")
+
+        # 9. poll within tasks
+        check_task_poll(compiler, tmp)
+        print("  [ok] poll within tasks")
 
         elapsed = time.monotonic() - t0
         print(

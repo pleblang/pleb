@@ -2027,9 +2027,12 @@ func sock_poll(
     if fd_tag == tag_big || ev_tag == tag_big || to_tag == tag_big {
         return tag_int, 0, tag_err, message("invalid poll arguments")
     }
-    if task_current() != 0 {
+    # Without a time to wait there is no need to let others run.
+    if timeout != 0 && task_current() != 0 {
         rev, ok := task_wait_fd(fd.clone(), events.clone(), timeout.clone())
-        if ok { return tag_int, rev, tag_err, 0 }
+        if ok && rev != 0 { return tag_int, rev, tag_err, 0 }
+        # The time is over. Something may have come all the same since anybody looked.
+        if ok { timeout = 0 }
     }
     pfd := raw::alloc(8)
     raw::store(pfd.clone(), 0, 0)
@@ -2069,14 +2072,21 @@ func sock_poll_many(
         ev_v := raw::bit_and(raw::load(evs.clone(), 40 + 16 * i.clone()), 65535)
         raw::store(pfds.clone(), 8 * i, raw::bit_or(fd_v, raw::bit_shl(ev_v, 32)))
     }
-    ts := 0
-    if timeout >= 0 {
-        ts = raw::alloc(16)
-        raw::store(ts.clone(), 0, timeout.clone() / 1000)
-        raw::store(ts.clone(), 8, (timeout % 1000) * 1000000)
+    ready := 0
+    if timeout != 0 && task_current() != 0 {
+        ready = poll_all(pfds.clone(), n.clone(), 0)
+        until := os_monotonic_ns_fast() + timeout.clone() * 1000000
+        # Another task may be quicker to take what came. Then the wait goes on for the time that is left.
+        for ready == 0 && timeout != 0 {
+            if !task_wait_any(fds.clone(), evs.clone(), n.clone(), timeout.clone()) { break }
+            ready = poll_all(pfds.clone(), n.clone(), 0)
+            if timeout > 0 {
+                left := (until - os_monotonic_ns_fast() + 999999) / 1000000
+                timeout = if left > 0 { left } else { 0 }
+            }
+        }
     }
-    ready := call5(sys_ppoll(), pfds.clone(), n.clone(), ts.clone(), 0, 8)
-    if ts != 0 { raw::free(ts, 16) }
+    if ready == 0 { ready = poll_all(pfds.clone(), n.clone(), timeout) }
     if ready < 0 {
         raw::free(pfds, 8 * n)
         return tag_list, new_list(0), tag_err, os_error(ready)
@@ -2090,6 +2100,54 @@ func sock_poll_many(
     raw::store(out.clone(), 8, n.clone())
     raw::free(pfds, 8 * n)
     return tag_list, out, tag_err, 0
+}
+
+# Fills in what is ready of n struct pollfd, and returns how many of them are.
+func poll_all(pfds: int, n: int, timeout: int) int {
+    ts := 0
+    if timeout >= 0 {
+        ts = raw::alloc(16)
+        raw::store(ts.clone(), 0, timeout.clone() / 1000)
+        raw::store(ts.clone(), 8, (timeout % 1000) * 1000000)
+    }
+    ready := call5(sys_ppoll(), pfds, n, ts.clone(), 0, 8)
+    if ts != 0 { raw::free(ts, 16) }
+    return ready
+}
+
+# Lets other tasks run until one of these descriptors is ready or the time is over. A task can wait for one descriptor,
+# so that is an epoll with all of them. Returns false if that can't be done, and nobody has waited then.
+func task_wait_any(fds: int, evs: int, n: int, timeout: int) bool {
+    set := call(sys_epoll_create1(), 524288, 0, 0, 0)
+    if set < 0 { return false }
+    ev := raw::alloc(16)
+    ok := true
+    for i := 0; i < n; i = i + 1 {
+        fd := raw::load(fds.clone(), 40 + 16 * i.clone())
+        if fd < 0 { continue }
+        raw::store(ev.clone(), 0, 0)
+        raw::store(ev.clone(), 8, 0)
+        store_u32_le(ev.clone(), 0, raw::bit_and(raw::load(evs.clone(), 40 + 16 * i.clone()),
+                65535))
+        res := call(sys_epoll_ctl(), set.clone(), 1, fd.clone(), ev.clone())
+        if res == -17 {
+            # It is there from before, so wait for what any of its places asks for.
+            any := 0
+            for j := 0; j <= i; j = j + 1 {
+                if raw::load(fds.clone(), 40 + 16 * j.clone()) == fd { any = raw::bit_or(any, raw::load(evs.clone(), 40 + 16 * j.clone())) }
+            }
+            store_u32_le(ev.clone(), 0, raw::bit_and(any, 65535))
+            res = call(sys_epoll_ctl(), set.clone(), 3, fd, ev.clone())
+        }
+        if res < 0 { ok = false }
+    }
+    raw::free(ev, 16)
+    if ok {
+        rev, waited := task_wait_fd(set.clone(), 1, timeout)
+        ok = waited
+    }
+    call(sys_close(), set, 0, 0, 0)
+    return ok
 }
 
 func sock_close(fd_tag: int, fd: int) (int, int) {
