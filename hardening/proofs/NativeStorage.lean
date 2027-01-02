@@ -1978,7 +1978,7 @@ theorem channel_recv_sound {H : Heap} {R : List CV} {ch : Nat} {och : Obj} {v : 
     · subst hac; simp at ha; cases ha; exact absurd (hI.stat a och hch hs) (by simp [hkids])
     · simp [hac] at ha; exact hI.stat a o ha hs
 
-/-- `thread_spawn` (`core_common.pleb:3766-3828`): retains non-`ref` arguments into `args_buf`
+/-- `thread_spawn` (`core_common.pleb:3763-3825`): retains non-`ref` arguments into `args_buf`
 and allocates the thread object with `rc = 2` (parent handle + worker thread), keeping `Inv`. -/
 theorem thread_spawn_sound {H : Heap} {R : List CV} {args : List CV} {defv : CV}
     (hI : Inv H R [])
@@ -2062,7 +2062,7 @@ theorem thread_spawn_sound {H : Heap} {R : List CV} {args : List CV} {defv : CV}
     · simp only [ha, ite_false] at hg
       exact hI1.stat a oa hg hs
 
-/-- `drop_sync` (`core_common.pleb:3912-3949`): when a channel or thread/task handle hits refcount 0
+/-- `drop_sync` (`core_common.pleb:3909-3946`): when a channel or thread/task handle hits refcount 0
 (modeled as releasing the final reference via `Drain`), freeing it and recursively releasing
 its owned fields preserves `Inv` and leaves every live cell's denotation intact. -/
 theorem drop_sync_sound {H H' : Heap} {R pend : List CV} {A : List AV}
@@ -2072,7 +2072,7 @@ theorem drop_sync_sound {H H' : Heap} {R pend : List CV} {A : List AV}
 
 /-! ## Cooperative M:N Task Scheduler (`std/task`) -/
 
-/-- `task_spawn` (`core_common.pleb:4356-4427`): rejects any argument with a reachable `tag_ref`,
+/-- `task_spawn` (`core_common.pleb:4353-4424`): rejects any argument with a reachable `tag_ref`,
 retains `defv :: args` into `args_buf`, and allocates the shared `tag_thread` handle with
 `rc = 2` (caller handle + running task), preserving `Inv`. -/
 theorem task_spawn_sound {H : Heap} {R : List CV} {args : List CV} {defv : CV}
@@ -2098,14 +2098,14 @@ structure ParkHandoff where
   enqueued : Nat
   deriving DecidableEq, Repr
 
-/-- Atomic waker transition (`task_wake`, `core_common.pleb:4073-4080`):
+/-- Atomic waker transition (`task_wake`, `core_common.pleb:4070-4077`):
 `prev := atomic_swap(t, task_queued)`; enqueue `t` on its worker inbox iff `prev == task_parked`. -/
 def wakerStep (p : ParkHandoff) : ParkHandoff :=
   { state := .queued
     enqueued := if p.state = .parked then p.enqueued + 1 else p.enqueued }
 
 /-- Atomic scheduler transition after `task_switch` returns (`worker_step_task`,
-`core_common.pleb:4246-4267`): `prev := atomic_swap(t, task_parked)`; if `prev == task_queued`,
+`core_common.pleb:4243-4264`): `prev := atomic_swap(t, task_parked)`; if `prev == task_queued`,
 restore `task_queued` and enqueue `t` on the worker's local run queue. -/
 def schedStep (p : ParkHandoff) : ParkHandoff :=
   if p.state = .queued then

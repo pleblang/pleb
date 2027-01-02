@@ -1263,6 +1263,76 @@ func main() err {
 '''
 
 
+# Threads ask for the length and state of a channel that others send and receive on.
+CHANNEL_STATE_PLEB = r'''
+import std/sync
+import std/testing
+
+func pass_on(ch: channel<int>, n: int) err {
+    for i := 0; i < n; i = i + 1 {
+        problem := ch.send(i.clone())
+        if problem != noerr { return problem }
+    }
+    return noerr
+}
+
+func take(ch: channel<int>, sums: channel<int>) err {
+    sum := 0
+    for v in ch { sum = sum + v }
+    return sums.send(sum)
+}
+
+# Returns the largest length seen until the channel is closed, or -1 if one was impossible.
+func watch(ch: channel<int>, cap: int, seen: channel<int>) err {
+    most := 0
+    for ch.open() {
+        n := ch.len()
+        if n < 0 || n > cap { return seen.send(-1) }
+        if n > most { most = n }
+    }
+    return seen.send(most)
+}
+
+func main() err {
+    t    := testing::new("channel state")
+    ch   := sync::channel<int>(16)
+    sums := sync::channel<int>(4)
+    seen := sync::channel<int>(4)
+    senders: list<handle<err>>
+    others: list<handle<err>>
+    for i := 0; i < 4; i = i + 1 {
+        others.push(sync::spawn(watch, ch.clone(), 16, seen.clone()))
+        others.push(sync::spawn(take, ch.clone(), sums.clone()))
+        senders.push(sync::spawn(pass_on, ch.clone(), 20000))
+    }
+    for h in senders {
+        problem := h.join()
+        if problem != noerr { return problem }
+    }
+    testing::assert_true(&mut t, "open", ch.open())
+    problem := ch.close()
+    if problem != noerr { return problem }
+    testing::assert_true(&mut t, "closed", !ch.open())
+    for h in others {
+        e := h.join()
+        if e != noerr { return e }
+    }
+    total := 0
+    for i := 0; i < 4; i = i + 1 {
+        sum, e1 := sums.recv()
+        if e1 != noerr { return e1 }
+        total = total + sum
+        most, e2 := seen.recv()
+        if e2 != noerr { return e2 }
+        testing::assert_true(&mut t, "every length was possible", most >= 0)
+    }
+    testing::assert_eq_int(&mut t, "nothing was lost", total, 799960000)
+    testing::assert_eq_int(&mut t, "empty at the end", ch.len(), 0)
+    return testing::finish(&t)
+}
+'''
+
+
 def check_net_limits(program: Path) -> None:
     """Connecting takes no longer than asked, and a burst of connections fits in the listen queue."""
     def dial(port: int) -> tuple[str, float]:
@@ -2428,6 +2498,10 @@ def main() -> int:
         # 9. poll within tasks
         check_task_poll(compiler, tmp)
         print("  [ok] poll within tasks")
+
+        # 10. Asking about a channel while others use it
+        out10 = build_and_run(compiler, CHANNEL_STATE_PLEB, "channel_state", tmp, [])
+        print(f"  [ok] channel state ({out10.strip()})")
 
         elapsed = time.monotonic() - t0
         print(

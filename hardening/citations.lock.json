@@ -114,40 +114,40 @@
   {
     "proof": "hardening/proofs/NativeStorage.lean",
     "source": "compiler/runtime/core_common.pleb",
-    "start": 3766,
-    "end": 3828,
+    "start": 3763,
+    "end": 3825,
     "func": "thread_spawn",
     "hash": "4e449c31cef150f4"
   },
   {
     "proof": "hardening/proofs/NativeStorage.lean",
     "source": "compiler/runtime/core_common.pleb",
-    "start": 3912,
-    "end": 3949,
+    "start": 3909,
+    "end": 3946,
     "func": "drop_sync",
     "hash": "3c9c0885215a41dc"
   },
   {
     "proof": "hardening/proofs/NativeStorage.lean",
     "source": "compiler/runtime/core_common.pleb",
-    "start": 4073,
-    "end": 4080,
+    "start": 4070,
+    "end": 4077,
     "func": "task_wake",
     "hash": "1f5ea9901dc30af3"
   },
   {
     "proof": "hardening/proofs/NativeStorage.lean",
     "source": "compiler/runtime/core_common.pleb",
-    "start": 4246,
-    "end": 4267,
+    "start": 4243,
+    "end": 4264,
     "func": "worker_step_task",
     "hash": "f9f9e8f3e9d0380d"
   },
   {
     "proof": "hardening/proofs/NativeStorage.lean",
     "source": "compiler/runtime/core_common.pleb",
-    "start": 4356,
-    "end": 4427,
+    "start": 4353,
+    "end": 4424,
     "func": "task_spawn",
     "hash": "2346311211a4df51"
   },
