@@ -22,6 +22,8 @@ Generates:
     /llm/full-brief.md                - Single-file combined brief for large-context sessions
 """
 import argparse
+from datetime import datetime, timezone
+from email.utils import format_datetime
 import html
 import json
 from pathlib import Path
@@ -67,7 +69,25 @@ def parse_errors_md(path: Path) -> list[dict]:
     return rows
 
 
-def md_to_html(md_text: str) -> str:
+def parse_blog_post(path: Path) -> dict:
+    raw = path.read_text(encoding="utf-8")
+    meta: dict[str, str] = {}
+    body = raw
+    if raw.startswith("---\n"):
+        end = raw.find("\n---\n", 4)
+        if end != -1:
+            for line in raw[4:end].splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    meta[k.strip()] = v.strip()
+            body = raw[end + 5:]
+    title = meta.get("title", path.stem.replace("-", " ").title())
+    date = meta.get("date", "2027-01-01")
+    summary = meta.get("summary", "")
+    return {"slug": path.stem, "title": title, "date": date, "summary": summary, "body": body}
+
+
+def md_to_html(md_text: str, link_map: dict[str, str] | None = None) -> str:
     lines = md_text.splitlines()
     out = []
     in_code = False
@@ -88,26 +108,26 @@ def md_to_html(md_text: str) -> str:
             out.append("</tbody></table>")
             in_table = False
 
-    def inline_fmt(s: str) -> str:
-        doc_link_map = {
-            "QUICKSTART.md": "../quickstart/index.html",
-            "GUIDE.md": "../guide/index.html",
-            "LAWS.md": "../laws/index.html",
-            "PROOFS.md": "../proofs/index.html",
-            "STD.md": "../../pkg/index.html",
-            "ERRORS.md": "../errors/index.html",
-            "SPEC.md": "../spec/index.html",
-            "GRAMMAR.md": "../spec/index.html",
-            "FMT.md": "../spec/index.html",
-            "/llm/lang-brief.md": "../../llm/lang-brief.md",
-        }
+    active_link_map = link_map if link_map is not None else {
+        "QUICKSTART.md": "../quickstart/index.html",
+        "GUIDE.md": "../guide/index.html",
+        "LAWS.md": "../laws/index.html",
+        "PROOFS.md": "../proofs/index.html",
+        "STD.md": "../../pkg/index.html",
+        "ERRORS.md": "../errors/index.html",
+        "SPEC.md": "../spec/index.html",
+        "GRAMMAR.md": "../spec/index.html",
+        "FMT.md": "../spec/index.html",
+        "/llm/lang-brief.md": "../../llm/lang-brief.md",
+    }
 
+    def inline_fmt(s: str) -> str:
         def replace_link(m: re.Match) -> str:
             label, url = m.group(1), m.group(2)
             if url.startswith("https://"):
                 return f'<a href="{url}">{label}</a>'
-            if url in doc_link_map:
-                return f'<a href="{doc_link_map[url]}">{label}</a>'
+            if url in active_link_map:
+                return f'<a href="{active_link_map[url]}">{label}</a>'
             return m.group(0)
 
         esc = html.escape(s)
@@ -161,6 +181,9 @@ def md_to_html(md_text: str) -> str:
             flush_list()
             hid = re.sub(r"[^a-z0-9]+", "-", ln[4:].lower()).strip("-")
             out.append(f'<h3 id="{hid}">{inline_fmt(ln[4:])}</h3>')
+        elif ln.startswith("> "):
+            flush_list()
+            out.append(f"<blockquote><p>{inline_fmt(ln[2:])}</p></blockquote>")
         elif ln.startswith("- ") or ln.startswith("* "):
             if not in_ul:
                 out.append("<ul>")
@@ -231,6 +254,13 @@ th { background: var(--bg-panel); }
 .outline-group { margin-bottom: 12px; }
 .outline-group h4 { margin: 0 0 6px; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.7px; }
 .outline-group a { display: block; padding: 2px 0; font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prose { max-width: 760px; }
+.post-meta { color: var(--muted); font-size: 13px; margin: -6px 0 22px; }
+.post-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px; margin: 14px 0; }
+.post-card h2 { margin: 0 0 6px; font-size: 19px; }
+.post-card p { margin: 6px 0 0; color: var(--muted); }
+blockquote { margin: 14px 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--bg-panel); border-radius: 0 6px 6px 0; }
+blockquote p { margin: 0; }
 @media (max-width: 1024px) { .layout-3col { grid-template-columns: 220px 1fr; } .sidebar-right { display: none; } }
 """
 
@@ -276,6 +306,7 @@ def page_shell(title: str, root_rel: str, body: str, active_nav: str = "") -> st
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)} — Pleb</title>
+<link rel="alternate" type="application/rss+xml" title="Pleb Blog" href="{root_rel}blog/feed.xml">
 <style>{CSS}</style>
 <script>(function(){{try{{if(localStorage.getItem("pleb-theme")==="dark")document.documentElement.dataset.theme="dark";}}catch(e){{}}}})();</script>
 </head>
@@ -291,6 +322,7 @@ def page_shell(title: str, root_rel: str, body: str, active_nav: str = "") -> st
     {nav_link("pkg/index.html", "Packages", "pkg")}
     {nav_link("docs/errors/index.html", "Errors", "errors")}
     {nav_link("docs/benchmarks/index.html", "Benchmarks", "benchmarks")}
+    {nav_link("blog/index.html", "Blog", "blog")}
     <a href="https://play.pleblang.org">Playground</a>
     <a href="{root_rel}llms.txt">llms.txt</a>
     <a href="https://github.com/pleblang/pleb-examples">Examples</a>
@@ -548,7 +580,7 @@ def main() -> int:
 
     if out.exists():
         shutil.rmtree(out)
-    for sub in ("docs", "docs/quickstart", "docs/guide", "docs/laws", "docs/proofs", "docs/spec", "docs/errors", "docs/benchmarks", "pkg", "llm", "llm/pkg"):
+    for sub in ("docs", "docs/quickstart", "docs/guide", "docs/laws", "docs/proofs", "docs/spec", "docs/errors", "docs/benchmarks", "blog", "pkg", "llm", "llm/pkg"):
         (out / sub).mkdir(parents=True, exist_ok=True)
 
     total_laws = sum(len(m["laws"]) for m in modules)
@@ -584,6 +616,7 @@ func main() err {{
     <li><a href="{{rel}}docs/errors/index.html">Errors</a>: {len(errors_list)} error and warning codes (E001–E306, W101–W105)</li>
     <li><a href="{{rel}}docs/spec/index.html">Spec, Grammar &amp; Format</a>: S1–S7</li>
     <li><a href="{{rel}}docs/benchmarks/index.html">Benchmarks</a></li>
+    <li><a href="{{rel}}blog/index.html">Blog</a>: engineering write-ups on the compiler, proofs, and runtime</li>
     <li><a href="https://github.com/pleblang/pleb-examples">Examples</a> &middot; <a href="https://github.com/pleblang/tree-sitter-pleb">tree-sitter-pleb</a> &middot; <a href="https://github.com/pleblang/pleb-vscode">pleb-vscode</a> &middot; <a href="https://github.com/pleblang/pleb-mcp">pleb-mcp</a></li>
   </ul>
 </div>"""
@@ -619,6 +652,90 @@ func main() err {{
     bm_path = ROOT / "docs" / "BENCHMARKS.md"
     bm_html = '<div class="container">' + md_to_html(bm_path.read_text(encoding="utf-8") if bm_path.exists() else "# Benchmarks") + "</div>"
     (out / "docs" / "benchmarks" / "index.html").write_text(page_shell("Benchmarks", "../../", bm_html, "benchmarks"), encoding="utf-8")
+
+    # 2b. Blog index, posts, and RSS 2.0 feed
+    blog_link_map = {
+        "/docs/laws/": "../../docs/laws/index.html",
+        "/docs/proofs/": "../../docs/proofs/index.html",
+        "/docs/benchmarks/": "../../docs/benchmarks/index.html",
+        "/docs/quickstart/": "../../docs/quickstart/index.html",
+        "/docs/guide/": "../../docs/guide/index.html",
+        "/docs/spec/": "../../docs/spec/index.html",
+        "/docs/errors/": "../../docs/errors/index.html",
+        "/pkg/": "../../pkg/index.html",
+        "/llms.txt": "../../llms.txt",
+    }
+    blog_dir = ROOT / "blog"
+    blog_posts = []
+    if blog_dir.is_dir():
+        for bp in sorted(blog_dir.glob("*.md")):
+            blog_posts.append(parse_blog_post(bp))
+        blog_posts.sort(key=lambda p: (p["date"], p["slug"]), reverse=True)
+
+    post_cards = []
+    rss_items = []
+    for post in blog_posts:
+        slug = post["slug"]
+        pdir = out / "blog" / slug
+        pdir.mkdir(parents=True, exist_ok=True)
+        post_html = (
+            '<div class="container prose">'
+            f'<p class="post-meta"><a href="../index.html">&larr; Blog</a> &middot; {html.escape(post["date"])}</p>'
+            f'<h1>{html.escape(post["title"])}</h1>'
+            + md_to_html(post["body"], link_map=blog_link_map)
+            + '<hr style="border:none;border-top:1px solid var(--border);margin:28px 0 14px">'
+            + '<p style="font-size:13px;color:var(--muted)">'
+            + '<a href="https://play.pleblang.org">Playground</a> &middot; '
+            + '<a href="../../docs/index.html">Docs</a> &middot; '
+            + '<a href="https://github.com/pleblang/pleb">GitHub</a> &middot; '
+            + '<a href="../feed.xml">RSS</a></p></div>'
+        )
+        (pdir / "index.html").write_text(page_shell(post["title"], "../../", post_html, "blog"), encoding="utf-8")
+        post_cards.append(
+            f'<div class="post-card">'
+            f'<h2><a href="./{html.escape(slug)}/index.html">{html.escape(post["title"])}</a></h2>'
+            f'<div class="post-meta" style="margin:0">{html.escape(post["date"])}</div>'
+            f'<p>{html.escape(post["summary"])}</p>'
+            f'</div>'
+        )
+        try:
+            dt = datetime.strptime(post["date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        except ValueError:
+            dt = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        post_url = f"https://pleblang.org/blog/{slug}/index.html"
+        rss_items.append(
+            "    <item>\n"
+            f"      <title>{html.escape(post['title'])}</title>\n"
+            f"      <link>{html.escape(post_url)}</link>\n"
+            f"      <guid>{html.escape(post_url)}</guid>\n"
+            f"      <pubDate>{format_datetime(dt)}</pubDate>\n"
+            f"      <description>{html.escape(post['summary'])}</description>\n"
+            "    </item>"
+        )
+
+    blog_index_html = (
+        '<div class="container prose">'
+        '<h1>Blog</h1>'
+        '<p>Engineering write-ups on the Pleb compiler, ownership model, Lean 4 proof replay, and runtime. '
+        '<a href="./feed.xml">RSS feed</a></p>'
+        + "".join(post_cards)
+        + "</div>"
+    )
+    (out / "blog" / "index.html").write_text(page_shell("Blog", "../", blog_index_html, "blog"), encoding="utf-8")
+
+    rss_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0">\n'
+        '  <channel>\n'
+        '    <title>Pleb Blog</title>\n'
+        '    <link>https://pleblang.org/blog/</link>\n'
+        '    <description>Engineering write-ups on the Pleb programming language, compiler, proofs, and runtime.</description>\n'
+        '    <language>en-us</language>\n'
+        + ("\n".join(rss_items) + "\n" if rss_items else "")
+        + '  </channel>\n'
+        '</rss>\n'
+    )
+    (out / "blog" / "feed.xml").write_text(rss_xml, encoding="utf-8")
 
     # 3. Searchable Errors page
     err_rows_html = []

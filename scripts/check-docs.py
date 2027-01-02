@@ -24,6 +24,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
 FENCE_RE = re.compile(r"```pleb\n(.*?)```", re.DOTALL)
@@ -84,6 +85,8 @@ def main() -> int:
             "docs/spec/index.html",
             "docs/errors/index.html",
             "docs/benchmarks/index.html",
+            "blog/index.html",
+            "blog/feed.xml",
             "pkg/index.html",
             "llms.txt",
             "llm/lang-brief.md",
@@ -98,8 +101,11 @@ def main() -> int:
 
         pkg_mds = list((dist / "llm" / "pkg").glob("*.md"))
         pkg_htmls = list((dist / "pkg").glob("*/index.html"))
+        blog_htmls = list((dist / "blog").glob("*/index.html"))
         assert len(pkg_mds) >= 59, f"expected >= 59 /llm/pkg/*.md files, got {len(pkg_mds)}"
         assert len(pkg_htmls) >= 59, f"expected >= 59 /pkg/*/index.html pages, got {len(pkg_htmls)}"
+        assert len(blog_htmls) >= 1, f"expected >= 1 /blog/*/index.html pages, got {len(blog_htmls)}"
+        ET.fromstring((dist / "blog" / "feed.xml").read_text(encoding="utf-8"))
 
         err_json = json.loads((dist / "llm" / "errors.json").read_text(encoding="utf-8"))
         assert len(err_json["errors"]) >= 45, f"expected >= 45 error/warning entries, got {len(err_json['errors'])}"
@@ -128,7 +134,7 @@ def main() -> int:
             ("guide/LAWS.md", ROOT / "guide" / "LAWS.md"),
             ("guide/PROOFS.md", ROOT / "guide" / "PROOFS.md"),
             ("llm/lang-brief.md", dist / "llm" / "lang-brief.md"),
-        ]:
+        ] + [(f"blog/{p.name}", p) for p in sorted((ROOT / "blog").glob("*.md"))]:
             text = path.read_text(encoding="utf-8")
             for idx, m in enumerate(FENCE_RE.finditer(text), 1):
                 check_pleb_snippet(pleb, m.group(1), f"{label}#fence-{idx}", tmp, checked)
