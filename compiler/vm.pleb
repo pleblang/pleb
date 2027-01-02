@@ -3371,6 +3371,18 @@ func dispatch_rt(
         finish_rt_values(vm, ret_slot, ret_count, [VmVal.v_int(1)])
         return false
     }
+    # --- Native Windows ---
+    # Window contents and input are not deterministic, so only headless windows
+    # run here.
+    if rname == "window_native" {
+        finish_rt_values(vm, ret_slot, ret_count, [VmVal.v_bool(true)])
+        return false
+    }
+    if rname == "window_open" {
+        finish_rt_values(vm, ret_slot, ret_count, [VmVal.v_int(0),
+                VmVal.v_err(error("window: only headless windows are available under --vm"))])
+        return false
+    }
     # --- Process & Filesystem Host Calls ---
     if rname == "args" {
         pargs := vm.config.args.clone()

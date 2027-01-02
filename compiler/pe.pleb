@@ -10,8 +10,8 @@ const header_len = 0x200
 
 type Block = (str, list<byte>, list<(str, int, str)>)
 
-func win_imports() list<(str, list<str>)> {
-    return [
+func win_imports(windowing: bool) list<(str, list<str>)> {
+    imports: list<(str, list<str>)> = [
             ("KERNEL32.dll", [
             "VirtualAlloc",
             "VirtualFree",
@@ -53,6 +53,8 @@ func win_imports() list<(str, list<str>)> {
             "GetCurrentThreadId",
             "GetSystemTimePreciseAsFileTime",
             "Sleep",
+            "GetModuleHandleW",
+            "GetProcAddress",
             ]),
             ("WS2_32.dll", [
             "WSAStartup",
@@ -82,6 +84,38 @@ func win_imports() list<(str, list<str>)> {
             "BCryptGenRandom",
             ]),
     ]
+    if windowing {
+        imports.push(("USER32.dll", [
+                "RegisterClassExW",
+                "LoadCursorW",
+                "AdjustWindowRectEx",
+                "CreateWindowExW",
+                "ShowWindow",
+                "UpdateWindow",
+                "DestroyWindow",
+                "IsWindow",
+                "PeekMessageW",
+                "DispatchMessageW",
+                "GetDC",
+                "ReleaseDC",
+                "ScreenToClient",
+                "SetCapture",
+                "ReleaseCapture",
+                ]))
+        imports.push(("GDI32.dll", ["SetDIBitsToDevice"]))
+    }
+    return imports
+}
+
+# Whether any block calls into the window system. Other programs do not import
+# USER32, which costs startup time and needs a desktop session.
+func uses_windowing(blocks: &list<Block>) bool {
+    for block in blocks.clone() {
+        for fixup in block.2 {
+            if fixup.2 == "iat.CreateWindowExW" { return true }
+        }
+    }
+    return false
 }
 
 func align_up(value: int, align: int) int {
@@ -119,8 +153,8 @@ func cstr_bytes(name: str) list<byte> {
 # Build the page-padding block for .text plus all .data blocks (rt.globals_ptr,
 # IAT, ILT, Import Directory Table, DLL names, and Hint/Name entries).
 # Returns (extra_blocks, import_dir_rva, import_dir_size, iat_rva, iat_size).
-func data_blocks(text_len: int) ((list<Block>, int, int, int, int), err) {
-    imports  := win_imports()
+func data_blocks(text_len: int, windowing: bool) ((list<Block>, int, int, int, int), err) {
+    imports  := win_imports(windowing)
     pad_len  := align_up(text_len.clone(), 4096) - text_len.clone()
     data_rva := text_rva + text_len + pad_len.clone()
     # Layout inside .data:

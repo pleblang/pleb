@@ -2561,3 +2561,229 @@ func os_worker_wait(w: int, timeout_ms: int) {
 func os_task_wait_fd(w: int, t: int, fd: int, events: int, timeout_ms: int) (int, bool) {
     return 0, false
 }
+
+# ---------------------------------------------------------------------------
+# host/window: Win32 windows. USER32 and GDI32 are imported only by programs
+# that reach these functions (see pe::uses_windowing). A window belongs to the
+# thread that opened it: poll and close it there.
+
+func window_native() (int, int) { return tag_bool, 1 }
+
+func zero_words(address: int, count: int) {
+    for index := 0; index < count; index = index + 1 {
+        raw::store(address.clone(), 8 * index, 0)
+    }
+}
+
+# Register the window class with DefWindowProcW itself as the window procedure:
+# input arrives through PeekMessageW, and the default WM_CLOSE handling destroys
+# the window, which window_poll reports as quit.
+func window_register(class_name: int, instance: int) int {
+    user_dll, user_size := wstr(raw::word("user32.dll"))
+    module := raw::ext("GetModuleHandleW", user_dll.clone())
+    raw::free(user_dll, user_size)
+    if module == 0 { return win_err_now() }
+    proc_text := raw::word("DefWindowProcW")
+    proc_name := cstr(proc_text.clone())
+    proc      := raw::ext("GetProcAddress", module, proc_name.clone())
+    free_cstr(proc_name, proc_text)
+    if proc == 0 { return win_err_now() }
+    # WNDCLASSEXW (80 bytes). No background brush, so a restored window is not
+    # cleared over a frame that was already presented.
+    class := raw::alloc(80)
+    zero_words(class.clone(), 10)
+    store_u32(class.clone(), 0, 80)
+    raw::store(class.clone(), 8, proc)
+    raw::store(class.clone(), 24, instance)
+    # IDC_ARROW = 32512
+    raw::store(class.clone(), 40, raw::ext("LoadCursorW", 0, 32512))
+    raw::store(class.clone(), 64, class_name)
+    atom := raw::ext("RegisterClassExW", class.clone()) % 65536
+    code := if atom == 0 { win_last_error() } else { 0 }
+    raw::free(class, 80)
+    # ERROR_CLASS_ALREADY_EXISTS = 1410: an earlier window registered it.
+    if atom == 0 && code != 1410 { return os_error(0 - (if code == 0 { 1 } else { code })) }
+    return 0
+}
+
+func window_open(
+    title_tag: int,
+    title:     int,
+    w_tag:     int,
+    w:         int,
+    h_tag:     int,
+    h:         int
+) (int, int, int, int) {
+    if w_tag == tag_big || h_tag == tag_big || w < 1 || h < 1 || w > 8192 || h > 8192 {
+        return tag_int, 0, tag_err, message("invalid window size")
+    }
+    name, name_size := wstr(title)
+    if name == 0 { return tag_int, 0, tag_err, message("window title contains a NUL byte") }
+    class_name, class_size := wstr(raw::word("PlebWindow"))
+    instance := raw::ext("GetModuleHandleW", 0)
+    problem  := window_register(class_name.clone(), instance.clone())
+    hwnd     := 0
+    if problem == 0 {
+        # WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX: a fixed-size window. Grow
+        # the client area by its caption and borders.
+        style := 0x00ca0000
+        rect  := raw::alloc(16)
+        store_u32(rect.clone(), 0, 0)
+        store_u32(rect.clone(), 4, 0)
+        store_u32(rect.clone(), 8, w)
+        store_u32(rect.clone(), 12, h)
+        raw::ext("AdjustWindowRectEx", rect.clone(), style.clone(), 0, 0)
+        outer_w := win_i32(load_u32(rect.clone(), 8)) - win_i32(load_u32(rect.clone(), 0))
+        outer_h := win_i32(load_u32(rect.clone(), 12)) - win_i32(load_u32(rect.clone(), 4))
+        raw::free(rect, 16)
+        # CW_USEDEFAULT = 0x80000000
+        hwnd = raw::ext("CreateWindowExW", 0, class_name.clone(), name.clone(), style,
+                0x80000000, 0x80000000, outer_w, outer_h, 0, 0, instance, 0)
+        if hwnd == 0 {
+            problem = win_err_now()
+        } else {
+            # SW_SHOW = 5. Paint now so a later WM_PAINT does not follow the first frame.
+            raw::ext("ShowWindow", hwnd.clone(), 5)
+            raw::ext("UpdateWindow", hwnd.clone())
+        }
+    }
+    raw::free(name, name_size)
+    raw::free(class_name, class_size)
+    return tag_int, hwnd, tag_err, problem
+}
+
+# Copy a top-down RGBA frame to the client area. The channel masks describe the
+# byte order, so the pixels are passed through without a conversion pass.
+func window_present(
+    hwnd_tag: int,
+    hwnd:     int,
+    w_tag:    int,
+    w:        int,
+    h_tag:    int,
+    h:        int,
+    px_tag:   int,
+    px:       int
+) (int, int) {
+    if hwnd_tag == tag_big || w_tag == tag_big || h_tag == tag_big || w < 1 || h < 1 ||
+            w > 8192 || h > 8192 || raw::load(px.clone(), 8) != w * h * 4 {
+        return tag_err, message("invalid window frame")
+    }
+    dc := raw::ext("GetDC", hwnd.clone())
+    if dc == 0 { return tag_err, message("window has no drawing surface") }
+    bits, length, owned := bytes_ptr_or_buf(px)
+    # BITMAPINFOHEADER (40 bytes) and three BI_BITFIELDS channel masks. The
+    # height is negative for rows from top to bottom.
+    info := raw::alloc(56)
+    zero_words(info.clone(), 7)
+    store_u32(info.clone(), 0, 40)
+    store_u32(info.clone(), 4, w.clone())
+    store_u32(info.clone(), 8, 0 - h)
+    store_u16(info.clone(), 12, 1)
+    store_u16(info.clone(), 14, 32)
+    store_u32(info.clone(), 16, 3)
+    store_u32(info.clone(), 40, 0x000000ff)
+    store_u32(info.clone(), 44, 0x0000ff00)
+    store_u32(info.clone(), 48, 0x00ff0000)
+    rows := win_i32(raw::ext("SetDIBitsToDevice", dc.clone(), 0, 0, w, h.clone(), 0, 0, 0, h,
+            bits.clone(), info.clone(), 0))
+    raw::ext("ReleaseDC", hwnd, dc)
+    raw::free(info, 56)
+    if owned == 1 { raw::free(bits, length + 1) }
+    if rows == 0 { return tag_err, message("window frame could not be drawn") }
+    return tag_err, 0
+}
+
+func signed_16(value: int) int {
+    low := value % 65536
+    if low >= 32768 { return low - 65536 }
+    return low
+}
+
+func push_event(out: int, kind: int, a: int, b: int, c: int) {
+    at     := raw::load(out.clone(), 8)
+    fields := 32 + 16 * at.clone()
+    raw::store(out.clone(), fields.clone(), tag_int)
+    raw::store(out.clone(), fields.clone() + 8, kind)
+    raw::store(out.clone(), fields.clone() + 16, tag_int)
+    raw::store(out.clone(), fields.clone() + 24, a)
+    raw::store(out.clone(), fields.clone() + 32, tag_int)
+    raw::store(out.clone(), fields.clone() + 40, b)
+    raw::store(out.clone(), fields.clone() + 48, tag_int)
+    raw::store(out.clone(), fields + 56, c)
+    raw::store(out, 8, at + 4)
+}
+
+# The X11 button number of a mouse button message, or 0. Buttons 4 to 7 are the
+# wheel, so the two side buttons are 8 and 9.
+func window_button(msg: int, wparam: int) int {
+    if msg == 0x201 || msg == 0x202 { return 1 }
+    if msg == 0x207 || msg == 0x208 { return 2 }
+    if msg == 0x204 || msg == 0x205 { return 3 }
+    if msg == 0x20b || msg == 0x20c { return 7 + (wparam / 65536) % 65536 }
+    return 0
+}
+
+# Drain pending messages without blocking. Events are groups of four ints:
+# kind (0 quit, 1 key down, 2 key up, 3 mouse move, 4 mouse down, 5 mouse up,
+# 6 wheel) and three arguments. Keys are scan codes, plus 256 when extended.
+func window_poll(hwnd_tag: int, hwnd: int) (int, int, int, int) {
+    if hwnd_tag == tag_big || hwnd == 0 {
+        return tag_list, new_list(0), tag_err, message("invalid window handle")
+    }
+    budget := 128
+    out    := new_list(4 * budget.clone() + 4)
+    msg    := raw::alloc(48)
+    for step := 0; step < budget; step = step + 1 {
+        if win_u32(raw::ext("IsWindow", hwnd.clone())) == 0 { break }
+        # PM_REMOVE = 1
+        if win_i32(raw::ext("PeekMessageW", msg.clone(), hwnd.clone(), 0, 0, 1)) <= 0 { break }
+        code   := load_u32(msg.clone(), 8)
+        wparam := win_u32(raw::load(msg.clone(), 16))
+        lparam := win_u32(raw::load(msg.clone(), 24))
+        pass   := true
+        if code >= 0x100 && code <= 0x105 {
+            # WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP. The Alt and F10
+            # forms open the window menu, which blocks, so only Alt+F4 passes.
+            scan := (lparam / 65536) % 512
+            if code == 0x100 || code == 0x104 { push_event(out.clone(), 1, scan, 0, 0) }
+            else if code == 0x101 || code == 0x105 { push_event(out.clone(), 2, scan, 0, 0) }
+            pass = code == 0x104 && wparam == 0x73
+        } else if code >= 0x200 && code <= 0x20e {
+            x      := signed_16(lparam.clone())
+            y      := signed_16(lparam / 65536)
+            button := window_button(code.clone(), wparam.clone())
+            if code == 0x200 {
+                push_event(out.clone(), 3, x, y, 0)
+            } else if code == 0x20a {
+                # Wheel positions are relative to the screen.
+                point := raw::alloc(8)
+                store_u32(point.clone(), 0, x)
+                store_u32(point.clone(), 4, y)
+                raw::ext("ScreenToClient", hwnd.clone(), point.clone())
+                cx := win_i32(load_u32(point.clone(), 0))
+                cy := win_i32(load_u32(point.clone(), 4))
+                raw::free(point, 8)
+                push_event(out.clone(), 6, signed_16(wparam / 65536), cx, cy)
+            } else if code == 0x201 || code == 0x204 || code == 0x207 || code == 0x20b {
+                # Keep receiving the drag when the pointer leaves the window.
+                raw::ext("SetCapture", hwnd.clone())
+                push_event(out.clone(), 4, button, x, y)
+            } else if button != 0 {
+                # MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2
+                if raw::bit_and(wparam, 0x73) == 0 { raw::ext("ReleaseCapture") }
+                push_event(out.clone(), 5, button, x, y)
+            }
+        }
+        if pass { raw::ext("DispatchMessageW", msg.clone()) }
+    }
+    raw::free(msg, 48)
+    if win_u32(raw::ext("IsWindow", hwnd)) == 0 { push_event(out.clone(), 0, 0, 0, 0) }
+    return tag_list, out, tag_err, 0
+}
+
+func window_close(hwnd_tag: int, hwnd: int) (int, int) {
+    if hwnd_tag == tag_big { return tag_err, message("invalid window handle") }
+    if win_u32(raw::ext("IsWindow", hwnd.clone())) == 0 { return tag_err, 0 }
+    if win_u32(raw::ext("DestroyWindow", hwnd)) == 0 { return tag_err, win_err_now() }
+    return tag_err, 0
+}

@@ -29,7 +29,7 @@ function Invoke-Checked {
 }
 
 try {
-    Write-Host "=== [1/7] Compiler version & check --std ==="
+    Write-Host "=== [1/8] Compiler version & check --std ==="
     $ver = Invoke-Checked -Exe $CompilerPath -Arguments @('--version') -Label 'pleb --version'
     Write-Host ($ver.Trim())
     if ($ver -notmatch 'target: windows-x86_64') {
@@ -38,7 +38,7 @@ try {
     $null = Invoke-Checked -Exe $CompilerPath -Arguments @('check', '--std') -Label 'pleb check --std'
     Write-Host "  [ok] check --std"
 
-    Write-Host "=== [2/7] std/os native Win32 checks ==="
+    Write-Host "=== [2/8] std/os native Win32 checks ==="
     $osSrc = Join-Path $TempDir 'win_os.pleb'
     $osExe = Join-Path $TempDir 'win_os.exe'
     $osWork = Join-Path $TempDir 'os-work'
@@ -160,7 +160,7 @@ func main() err {
     $osOut = Invoke-Checked -Exe $osExe -Arguments @($osWork) -Label 'run win_os'
     Write-Host ("  [ok] std/os: " + $osOut.Trim())
 
-    Write-Host "=== [3/7] std/net (TCP/UDP/poll/nb/timeout) & std/net/http loopback ==="
+    Write-Host "=== [3/8] std/net (TCP/UDP/poll/nb/timeout) & std/net/http loopback ==="
     $netSrc = Join-Path $TempDir 'win_net.pleb'
     $netExe = Join-Path $TempDir 'win_net.exe'
     $netCode = @'
@@ -335,7 +335,7 @@ func main() err {
     $netOut = Invoke-Checked -Exe $netExe -Arguments @() -Label 'run win_net'
     Write-Host ("  [ok] std/net + http: " + $netOut.Trim())
 
-    Write-Host "=== [4/7] std/crypto/tls TLS 1.3 loopback ==="
+    Write-Host "=== [4/8] std/crypto/tls TLS 1.3 loopback ==="
     $stdlibPy = Get-Content -Path (Join-Path $RepoRoot 'scripts\check-stdlib.py') -Raw
     if ($stdlibPy -notmatch '(?s)TLS13_CERT = """\\\r?\n(.*?)\r?\n"""') {
         throw "Could not extract TLS13_CERT from scripts/check-stdlib.py"
@@ -487,7 +487,7 @@ func main() err {
         $srv.Dispose()
     }
 
-    Write-Host "=== [5/7] std/task cooperative M:N scheduler ==="
+    Write-Host "=== [5/8] std/task cooperative M:N scheduler ==="
     $taskSrc = Join-Path $TempDir 'win_task.pleb'
     $taskExe = Join-Path $TempDir 'win_task.exe'
     $taskCode = @'
@@ -542,7 +542,7 @@ func main() err {
     $taskOut = Invoke-Checked -Exe $taskExe -Arguments @() -Label 'run win_task'
     Write-Host ("  [ok] std/task: " + $taskOut.Trim())
 
-    Write-Host "=== [6/7] pleb test (laws + test_* + --format json) ==="
+    Write-Host "=== [6/8] pleb test (laws + test_* + --format json) ==="
     $testFile = Join-Path $TempDir 'sample_test.pleb'
     $testCode = @'
 func clamp_pos(x: int) int {
@@ -572,7 +572,7 @@ func test_clamp_pos() err {
     }
     Write-Host "  [ok] pleb test & --format json"
 
-    Write-Host "=== [7/7] Windows shared-cache -O2 parity (std/crypto/ed25519) ==="
+    Write-Host "=== [7/8] Windows shared-cache -O2 parity (std/crypto/ed25519) ==="
     $cacheDir = Join-Path $TempDir 'shared-cache'
     $env:PLEB_CACHE_DIR = $cacheDir
     $p1 = Join-Path $TempDir 'ed1.pleb'
@@ -629,6 +629,61 @@ func main() err {
         throw "Unexpected ed25519 outputs: o1=$o1 o2=$o2"
     }
     Write-Host "  [ok] Windows shared-cache (-O2 byte-identical to --no-cache)"
+
+    Write-Host "=== [8/8] std/window Win32 windows ==="
+    $winSrc = Join-Path $TempDir 'win_window.pleb'
+    $winExe = Join-Path $TempDir 'win_window.exe'
+    $winCode = @'
+import std/image
+import std/testing
+import std/window
+
+func has_quit(events: list<window::Event>) bool {
+    for event in events {
+        quit := match event {
+            quit => true,
+            key_down(k) => false,
+            key_up(k) => false,
+            mouse_move(x, y) => false,
+            mouse_down(b, x, y) => false,
+            mouse_up(b, x, y) => false,
+        }
+        if quit { return true }
+    }
+    return false
+}
+
+func main() err {
+    t := testing::new("win_window")
+    frame, fe := image::new_rgba(320, 200)
+    testing::assert_noerr(&mut t, "frame", fe)
+    first, e1 := window::open("pleb window test", 320, 200, false)
+    testing::assert_noerr(&mut t, "open", e1)
+    second, e2 := window::open("pleb second window", 320, 200, false)
+    testing::assert_noerr(&mut t, "open second", e2)
+    for i := 0; i < 5; i = i + 1 {
+        pe := window::present(&mut first, &frame)
+        testing::assert_noerr(&mut t, "present", pe)
+        events, ve := window::poll_events(&mut first)
+        testing::assert_noerr(&mut t, "poll", ve)
+        testing::assert_true(&mut t, "no quit while open", !has_quit(events))
+    }
+    testing::assert_eq_int(&mut t, "frame_count", first.frame_count.clone(), 5)
+    c1 := window::close(&mut first)
+    testing::assert_noerr(&mut t, "close", c1)
+    late := window::present(&mut first, &frame)
+    testing::assert_true(&mut t, "present after close", late != noerr)
+    pe2 := window::present(&mut second, &frame)
+    testing::assert_noerr(&mut t, "second window still presents", pe2)
+    c2 := window::close(&mut second)
+    testing::assert_noerr(&mut t, "close second", c2)
+    return testing::finish(&t)
+}
+'@
+    [System.IO.File]::WriteAllText($winSrc, $winCode, (New-Object System.Text.UTF8Encoding($false)))
+    $null = Invoke-Checked -Exe $CompilerPath -Arguments @('build', '-O2', $winSrc, '-o', $winExe) -Label 'build win_window'
+    $winOut = Invoke-Checked -Exe $winExe -Arguments @() -Label 'run win_window'
+    Write-Host ("  [ok] std/window: " + $winOut.Trim())
 
     Write-Host "WINDOWS-NATIVE GREEN"
 } finally {

@@ -1437,3 +1437,40 @@ func os_worker_wait(w: int, timeout_ms: int) {
 func os_task_wait_fd(w: int, t: int, fd: int, events: int, timeout_ms: int) (int, bool) {
     return 0, false
 }
+
+# ---------------------------------------------------------------------------
+# host/window: not implemented on macOS.
+
+func window_native() (int, int) { return tag_bool, 0 }
+
+func window_open(
+    title_tag: int,
+    title:     int,
+    w_tag:     int,
+    w:         int,
+    h_tag:     int,
+    h:         int
+) (int, int, int, int) {
+    return tag_int, 0, tag_err, message("host/window::window_open unsupported on macos")
+}
+
+func window_present(
+    hwnd_tag: int,
+    hwnd:     int,
+    w_tag:    int,
+    w:        int,
+    h_tag:    int,
+    h:        int,
+    px_tag:   int,
+    px:       int
+) (int, int) {
+    return tag_err, message("host/window::window_present unsupported on macos")
+}
+
+func window_poll(hwnd_tag: int, hwnd: int) (int, int, int, int) {
+    return tag_list, new_list(0), tag_err, message("host/window::window_poll unsupported on macos")
+}
+
+func window_close(hwnd_tag: int, hwnd: int) (int, int) {
+    return tag_err, message("host/window::window_close unsupported on macos")
+}

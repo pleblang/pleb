@@ -1,5 +1,3 @@
-# Pure-Pleb windowing and RGBA framebuffer presentation: Linux X11 core wire protocol + deterministic headless mode.
-
 import std/bytes
 import std/encoding/binary
 import std/image
@@ -8,6 +6,15 @@ import std/net
 import std/os
 import std/str
 import std/strconv
+
+# Windowing and RGBA framebuffer presentation: Win32 on Windows, the X11 core wire protocol on Linux,
+# and a deterministic headless mode everywhere.
+#
+# Key codes are the same on both systems (X11 keycodes: 9 is Escape, 65 is Space, 111/113/114/116 are
+# the up/left/right/down arrows). Mouse buttons are 1 left, 2 middle, 3 right, 4 and 5 wheel up and
+# down, 8 and 9 the side buttons. Open, poll and close a window from the same thread.
+
+import host/window
 
 # Input and lifecycle events returned by poll_events().
 choice Event {
@@ -19,7 +26,7 @@ choice Event {
     mouse_up  (int, int, int),
 }
 
-# An open native X11 or headless software-framebuffer window.
+# An open native (Win32 or X11) or headless software-framebuffer window.
 struct Window {
     title:          str,
     width:          int,
@@ -32,6 +39,7 @@ struct Window {
     gc_id:          int,
     depth:          int,
     frame_count:    int,
+    wheel:          int,
     headless_frame: image::Rgba,
 }
 
@@ -128,13 +136,14 @@ func close_unix_err(u: &mut net::UnixConn, problem: err) err {
 }
 
 # Opens a window of dimensions (width, height). When headless is true, uses an in-memory RGBA framebuffer.
-# When headless is false, connects natively to Linux X11 over /tmp/.X11-unix/X<display> (or abstract socket).
+# When headless is false, opens a Win32 window on Windows and connects to X11 over /tmp/.X11-unix/X<display>
+# (or the abstract socket) on Linux.
 func open(title: str, width: int, height: int, headless: bool) (Window, err) {
     empty_img := image::Rgba{width: 0, height: 0, pixels: []}
     empty_u   := net::UnixConn{fd: -1, path: "", closed: true}
     empty     := Window{title: title.clone(), width: 0, height: 0, headless: headless.clone(),
             open: false, conn: empty_u.clone(), root_win: 0, win_id: 0, gc_id: 0, depth: 24,
-            frame_count: 0, headless_frame: empty_img.clone()}
+            frame_count: 0, wheel: 0, headless_frame: empty_img.clone()}
     if !valid_window_dims(width.clone(), height.clone()) {
         return empty, error("window: width and height must be 1..8192")
     }
@@ -153,6 +162,26 @@ func open(title: str, width: int, height: int, headless: bool) (Window, err) {
                 gc_id: 0,
                 depth: 24,
                 frame_count: 0,
+                wheel: 0,
+                headless_frame: fb,
+        }, noerr
+    }
+    if window::window_native() {
+        hwnd, herr := window::window_open(title.clone(), width.clone(), height.clone())
+        if herr != noerr { return empty, herr }
+        return Window{
+                title: title,
+                width: width,
+                height: height,
+                headless: false,
+                open: true,
+                conn: empty_u,
+                root_win: 0,
+                win_id: hwnd,
+                gc_id: 0,
+                depth: 32,
+                frame_count: 0,
+                wheel: 0,
                 headless_frame: fb,
         }, noerr
     }
@@ -275,11 +304,12 @@ func open(title: str, width: int, height: int, headless: bool) (Window, err) {
             gc_id: gc_id,
             depth: root_depth,
             frame_count: 0,
+            wheel: 0,
             headless_frame: fb,
     }, noerr
 }
 
-# Presents an RGBA framebuffer to the window (X11 PutImage ZPixmap in strips, or headless snapshot).
+# Presents an RGBA framebuffer to the window (Win32 device copy, X11 PutImage ZPixmap in strips, or a headless frame count).
 func present(win: &mut Window, frame: &image::Rgba) err {
     if !win.open { return error("window: window is closed") }
     if frame.width != win.width || frame.height != win.height ||
@@ -291,6 +321,10 @@ func present(win: &mut Window, frame: &image::Rgba) err {
         # Keep headless presentation zero-copy so the caller's live framebuffer
         # stays uniquely owned (RC == 1) and avoids per-frame CoW reallocation.
         return noerr
+    }
+    if window::window_native() {
+        return window::window_present(win.win_id.clone(), win.width.clone(), win.height.clone(),
+                frame.pixels.clone())
     }
     # X11 core PutImage max request size is 65535*4 bytes (~262 KB); send in horizontal strips of <= 32 rows.
     strip_h := 32
@@ -328,10 +362,75 @@ func present(win: &mut Window, frame: &image::Rgba) err {
     return noerr
 }
 
+# Pure helper: the X11 keycode of a Windows scan code (256 is added for extended keys), or 0 when unknown.
+# X11 keycodes are 8 more than the kernel's key numbers, which match the scan codes of the main block.
+func win32_keycode(scan: int) int {
+    if scan == 0x45 { return 127 }
+    if scan == 0x145 { return 77 }
+    if scan > 0 && scan <= 0x58 { return scan + 8 }
+    if scan == 0x11c { return 104 }
+    if scan == 0x11d { return 105 }
+    if scan == 0x135 { return 106 }
+    if scan == 0x136 { return 62 }
+    if scan == 0x137 { return 107 }
+    if scan == 0x138 { return 108 }
+    if scan >= 0x147 && scan <= 0x149 { return scan - 0x147 + 110 }
+    if scan == 0x14b { return 113 }
+    if scan == 0x14d { return 114 }
+    if scan >= 0x14f && scan <= 0x153 { return scan - 0x14f + 115 }
+    if scan >= 0x15b && scan <= 0x15d { return scan - 0x15b + 133 }
+    return 0
+}
+
+# Pure helper: whole wheel notches in an accumulated Win32 wheel distance (120 per notch).
+func win32_wheel_notches(distance: int) int {
+    if distance < 0 { return 0 - (0 - distance) / 120 }
+    return distance / 120
+}
+
+func poll_win32(win: &mut Window) (list<Event>, err) {
+    out: list<Event>
+    raw, problem := window::window_poll(win.win_id.clone())
+    if problem != noerr { return out, problem }
+    for i := 0; i + 3 < raw.len(); i = i + 4 {
+        kind := raw[i.clone()].clone()
+        a    := raw[i.clone() + 1].clone()
+        b    := raw[i.clone() + 2].clone()
+        c    := raw[i.clone() + 3].clone()
+        if kind == 0 {
+            win.open = false
+            out.push(Event.quit)
+        } else if kind == 1 || kind == 2 {
+            key := win32_keycode(a)
+            if key == 0 { continue }
+            if kind == 1 { out.push(Event.key_down(key)) } else { out.push(Event.key_up(key)) }
+        } else if kind == 3 {
+            out.push(Event.mouse_move(a, b))
+        } else if kind == 4 {
+            out.push(Event.mouse_down(a, b, c))
+        } else if kind == 5 {
+            out.push(Event.mouse_up(a, b, c))
+        } else if kind == 6 {
+            # Like X11, each wheel notch is a press and a release of button 4 or 5.
+            total   := win.wheel.clone() + a
+            notches := win32_wheel_notches(total.clone())
+            win.wheel = total - notches.clone() * 120
+            button := if notches > 0 { 4 } else { 5 }
+            count  := if notches > 0 { notches } else { 0 - notches }
+            for n := 0; n < count; n = n + 1 {
+                out.push(Event.mouse_down(button.clone(), b.clone(), c.clone()))
+                out.push(Event.mouse_up(button.clone(), b.clone(), c.clone()))
+            }
+        }
+    }
+    return out, noerr
+}
+
 # Non-blocking poll of pending window/input events (returns empty list in headless mode).
 func poll_events(win: &mut Window) (list<Event>, err) {
     out: list<Event>
     if !win.open || win.headless { return out, noerr }
+    if window::window_native() { return poll_win32(win) }
     for step := 0; step < 64; step = step + 1 {
         rev, perr := net::poll_fd(win.conn.fd.clone(), net::poll_in(), 0)
         if perr != noerr { return out, perr }
@@ -372,11 +471,12 @@ func poll_events(win: &mut Window) (list<Event>, err) {
     return out, noerr
 }
 
-# Closes the window and disconnects from the X11 server when applicable.
+# Closes the window, and disconnects from the X11 server when applicable.
 func close(win: &mut Window) err {
     if !win.open { return noerr }
     win.open = false
     if win.headless { return noerr }
+    if window::window_native() { return window::window_close(win.win_id.clone()) }
     return net::unix_close(&mut win.conn)
 }
 
@@ -413,6 +513,24 @@ law x11_event_code_strips_send_bit {
     x11_event_code(2) == 2 && x11_event_code(130) == 2 &&
             x11_event_code(17) == 17 && x11_event_code(145) == 17 &&
             x11_req_words(24) == 6
+}
+proof {
+    done
+}
+
+law win32_keycode_matches_x11 {
+    win32_keycode(0x01) == 9 && win32_keycode(0x11) == 25 && win32_keycode(0x1e) == 38 &&
+            win32_keycode(0x39) == 65 && win32_keycode(0x148) == 111 &&
+            win32_keycode(0x14b) == 113 && win32_keycode(0x14d) == 114 &&
+            win32_keycode(0x150) == 116 && win32_keycode(0x153) == 119 && win32_keycode(0) == 0
+}
+proof {
+    done
+}
+
+law win32_wheel_notches_samples {
+    win32_wheel_notches(120) == 1 && win32_wheel_notches(-120) == -1 &&
+            win32_wheel_notches(119) == 0 && win32_wheel_notches(-250) == -2
 }
 proof {
     done

@@ -111,6 +111,6 @@ The compiler also provides `pleb lsp` over stdio. Editor and tool packages live 
 - [Language Guide](GUIDE.md)
 - [Laws Guide](LAWS.md)
 - [Proofs (advanced)](PROOFS.md)
-- [Standard Library Reference](STD.md) (59 modules, 326 Lean-replayed laws at `/pkg/`)
+- [Standard Library Reference](STD.md) (59 modules, 328 Lean-replayed laws at `/pkg/`)
 - [Runnable examples](https://github.com/pleblang/pleb-examples)
 - [LLM brief](/llm/lang-brief.md)
