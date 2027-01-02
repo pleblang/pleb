@@ -1749,6 +1749,66 @@ def check_sha(compiler: Path, tmp: Path) -> None:
     assert out.strip() == "ok", out
 
 
+P256_PLEB = r'''
+import std/crypto/p256
+import std/encoding/hex
+import std/io
+import std/task
+
+func hexed(text: str) list<byte> {
+    data, e := hex::decode(text)
+    if e != noerr { return [] }
+    return data
+}
+
+func all() err {
+    # RFC 5903 section 8.1
+    ours   := hexed("c88f01f510d9ac3f70a292daa2316de544e9aab8afe84049c62a9c57862d1433")
+    theirs := hexed("c6ef9c5d78ae012a011164acb397ce2088685d8f06bf9be0b283ab46476bee53")
+    mine   := hexed("04dad0b65394221cf9b051e1feca5787d098dfe637fc90b9ef945d0c37725811805271a0461cdb8252d61f1c456fa3e59ab1f45b33accf5f58389e0577b8990bb3")
+    peer   := hexed("04d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf6356fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab")
+    want   := "d6840f6b42f6edafd13116e0e12565202fef8e9ece7dce03812464d04b9442de"
+    table  := p256::base_table()
+    public, e1 := p256::public_key(&table, &ours)
+    if e1 != noerr { return e1 }
+    if public != mine { return error("public key") }
+    a, e2 := p256::shared(&ours, &peer)
+    if e2 != noerr { return e2 }
+    b, e3 := p256::shared(&theirs, &mine)
+    if e3 != noerr { return e3 }
+    if hex::encode(&a) != want || hex::encode(&b) != want { return error("shared secret") }
+    # Off the curve, too large, compressed, too short, and the point at infinity.
+    off := peer.clone()
+    off[64] = 0x00
+    large := hexed("04ffffffff00000001000000000000000000000000ffffffffffffffffffffffff56fbf3ca366cc23e8157854c13c58d6aac23f046ada30f8353e74f33039872ab")
+    packed := hexed("03d12dfb5289c8d4f81208b70270398c342296970a0bccb74c736fc7554494bf63")
+    short := peer.slice(0, 64)
+    point := hexed("00")
+    for bad in [off, large, packed, short, point] {
+        c, e4 := p256::shared(&ours, &bad)
+        if e4 == noerr { return error("a bad key is taken") }
+    }
+    zero := hexed("0000000000000000000000000000000000000000000000000000000000000000")
+    d, e5 := p256::shared(&zero, &peer)
+    if e5 == noerr { return error("a private key of zero is taken") }
+    return noerr
+}
+
+# In a task, whose stack is small.
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    return io::print("ok")
+}
+'''
+
+
+def check_p256(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, P256_PLEB, "p256", tmp, [])
+    assert out.strip() == "ok", out
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2590,6 +2650,10 @@ def main() -> int:
         # 11. SHA-256 in pieces, SHA-384
         check_sha(compiler, tmp)
         print("  [ok] SHA-256 in pieces, SHA-384")
+
+        # 12. P-256 key agreement
+        check_p256(compiler, tmp)
+        print("  [ok] P-256 key agreement")
 
         elapsed = time.monotonic() - t0
         print(
