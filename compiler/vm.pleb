@@ -3028,6 +3028,11 @@ func dispatch_rt(
                 [VmVal.v_float(canon_f64(math::from_int(as_int(&args[0]))))])
         return false
     }
+    if rname == "sqrt" {
+        finish_rt_values(vm, ret_slot, ret_count,
+                [VmVal.v_float(canon_f64(math::sqrt(as_float(&args[0]))))])
+        return false
+    }
     if rname == "float_to_int" {
         n, e := math::trunc_int(as_float(&args[0]))
         ev := if e != noerr { VmVal.v_err(e) } else { VmVal.v_err(noerr) }

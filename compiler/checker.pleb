@@ -784,7 +784,8 @@ func exports(name: str) list<(str, str)> {
         rows = [("float_to_bits", "func(float) int"),
                 ("bits_to_float", "func(int) float"),
                 ("int_to_float", "func(int) float"),
-                ("float_to_int", "func(float) (int, err)")]
+                ("float_to_int", "func(float) (int, err)"),
+                ("sqrt", "func(float) float")]
     } else if name == "std/compress/zlib" {
         rows = [("adler32", "func(list<byte>) int"),
                 ("decompress", "func(list<byte>) (list<byte>, err)"),

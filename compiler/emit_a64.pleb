@@ -692,6 +692,19 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
         } else if op == "rt" {
             # A runtime function written in Pleb takes each value as two int
             # arguments (tag, payload) and returns each result the same way.
+            fast := 0
+            if text.starts_with(runtime.clone()) {
+                fast = math_fast(asm, &types, text.slice(runtime.len(), text.len()), b.clone(),
+                        c.clone(), &operands, uid.clone() + ".slow")
+            }
+            if fast == 2 {
+                fcache_evict(&mut fcache, b)
+                continue
+            }
+            if fast == 1 {
+                a64::jump(asm, uid.clone() + ".done")
+                a64::label(asm, uid.clone() + ".slow")
+            }
             if c > 0 { a64::sub_imm(asm, sp, 32 * c) }
             for index := operands.len() - 1; index >= 0; index = index - 1 {
                 argument := operands[index.clone()].clone()
@@ -706,6 +719,7 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
                 assign(asm, &types, b + index, true)
             }
             if c > 0 { a64::add_imm(asm, sp, 32 * c) }
+            if fast == 1 { a64::label(asm, uid + ".done") }
             fcache_clear(&mut fcache)
         } else if op == "record" {
             record(asm, &types, a.clone(), b, c, text, operands)
@@ -744,6 +758,73 @@ func function_blocks(function: Function, asm: &mut Asm, runtime: str, os: str) {
             if a >= 0 { fcache_clear(&mut fcache) }
         }
     }
+}
+
+# The host/math routines that are one machine instruction for ordinary
+# operands. Values the instruction cannot handle (a big int, NaN, a magnitude
+# of 2^63 or more) branch to `slow`, where the caller emits the runtime call.
+# Returns 0 when nothing was emitted, 1 when the slow path is needed, and 2
+# when the instruction covers every operand.
+func math_fast(
+    asm:      &mut Asm,
+    types:    &list<str>,
+    routine:  str,
+    b:        int,
+    c:        int,
+    operands: &list<int>,
+    slow:     str
+) int {
+    if operands.len() != 1 { return 0 }
+    source := operands[0].clone()
+    if routine == "sqrt" && c == 1 {
+        a64::load(asm, x1, x29, payload_offset(source))
+        a64::fmov_to_d(asm, 0, x1)
+        a64::fsqrt_d(asm, 0, 0)
+        a64::fmov_from_d(asm, x1, 0)
+        a64::set(asm, x0, tag_float)
+        assign(asm, types, b, true)
+        return 2
+    }
+    if (routine == "int_to_float" || routine == "bits_to_float") && c == 1 {
+        load_value(asm, x0, x1, source)
+        a64::cmp_imm(asm, x0, tag_int)
+        a64::branch(asm, cond_ne, slow)
+        if routine == "int_to_float" {
+            a64::scvtf_d(asm, 0, x1)
+            a64::fmov_from_d(asm, x1, 0)
+        }
+        a64::set(asm, x0, tag_float)
+        assign(asm, types, b, true)
+        return 1
+    }
+    if routine == "float_to_bits" && c == 1 {
+        # A set sign bit makes the unsigned pattern a big int.
+        a64::load(asm, x1, x29, payload_offset(source))
+        a64::cmp_imm(asm, x1, 0)
+        a64::branch(asm, cond_lt, slow)
+        a64::set(asm, x0, tag_int)
+        assign(asm, types, b, true)
+        return 1
+    }
+    if routine == "float_to_int" && c == 2 {
+        # A biased exponent of 1086 or more is 2^63 and up, infinity or NaN.
+        a64::load(asm, x1, x29, payload_offset(source))
+        a64::fmov_to_d(asm, 0, x1)
+        a64::lsl_imm(asm, x9, x1, 1)
+        a64::set(asm, x10, 53)
+        a64::lsr(asm, x9, x9, x10)
+        a64::set(asm, x10, 1086)
+        a64::cmp(asm, x9, x10)
+        a64::branch(asm, cond_ge, slow)
+        a64::fcvtzs_d(asm, x1, 0)
+        a64::set(asm, x0, tag_int)
+        assign(asm, types, b.clone(), true)
+        a64::set(asm, x0, tag_err)
+        a64::set(asm, x1, 0)
+        assign(asm, types, b + 1, true)
+        return 1
+    }
+    return 0
 }
 
 # Push a frame word as an int argument: tag_int at [sp], word at [sp+8].

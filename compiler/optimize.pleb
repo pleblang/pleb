@@ -10,7 +10,7 @@ const i64_max = 9223372036854775807
 # Passes:
 #   -O1:
 #     1. Intra-module small non-recursive function inlining (acyclic by E106).
-#     2. Pure constant-literal hoisting (float_literal / big_literal out of loops).
+#     2. Pure constant-literal hoisting (big_literal out of loops).
 #     3. Basic-block constant folding, dead-clear removal, destination coalescing.
 #     4. known_i64 dataflow + typed scalar / err / len / checked list-get lowering.
 #     6. Dead-slot compaction (shrinks function stack frames).
@@ -348,7 +348,7 @@ func inline_small(functions: list<Function>) list<Function> {
     return out
 }
 
-# Pass 2: hoist pure float_literal / big_literal conversions to function entry.
+# Pass 2: hoist pure big_literal conversions to function entry.
 func hoist_literals(fn: Function, runtime: str) Function {
     name, params_len, results_len, frame, code, types := fn
     uses, addrs := count_uses_and_addrs(&code, types.len())
@@ -356,7 +356,6 @@ func hoist_literals(fn: Function, runtime: str) Function {
     prologue: list<Instr>
     body: list<Instr>
     new_types := types.clone()
-    fl_name   := runtime.clone() + "float_literal"
     bl_name   := runtime + "big_literal"
     i         := 0
     for i < code.len() {
@@ -364,7 +363,7 @@ func hoist_literals(fn: Function, runtime: str) Function {
         if i + 1 < code.len() && c0.0 == "str" {
             c1 := at_instr(&code, i.clone() + 1)
             if c1.0 == "rt" && c1.3 == 1 && c1.5.len() == 1 &&
-                    at_int(&c1.5, 0) == c0.1 && (c1.4 == fl_name || c1.4 == bl_name) &&
+                    at_int(&c1.5, 0) == c0.1 && c1.4 == bl_name &&
                     at_int(&uses, c0.1.clone()) == 1 && !at_bool(&addrs, c0.1.clone()) {
                 key   := c1.4.clone() + ":" + c0.3.to_str()
                 found := hoisted_map.get(key.clone())

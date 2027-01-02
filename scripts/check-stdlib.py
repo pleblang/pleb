@@ -237,6 +237,33 @@ func main() err {
     testing::assert_true(&mut t, "float_to_bits roundtrip", math::bits_to_float(fb) == 3.5)
     nan_i, nan_e := math::trunc_int(math::nan())
     testing::assert_true(&mut t, "trunc_int NaN S4 err", nan_e != noerr)
+    inf_i, inf_e := math::trunc_int(math::inf())
+    testing::assert_true(&mut t, "trunc_int Inf S4 err", inf_e != noerr)
+    # Conversions on both sides of the one-instruction range (|x| < 2^63).
+    for probe in [(-1.9, -1), (0.9, 0), (4611686018427387904.0, 4611686018427387904),
+            (9223372036854774784.0, 9223372036854774784),
+            (-9223372036854775808.0, -9223372036854775808),
+            (9223372036854775808.0, 9223372036854775808), (1e20, 100000000000000000000)] {
+        ti, tie := math::trunc_int(probe.0)
+        testing::assert_true(&mut t, "trunc_int range err", tie == noerr)
+        testing::assert_eq_int(&mut t, "trunc_int range", ti, probe.1)
+    }
+    testing::assert_true(&mut t, "from_int ties to even", math::from_int(9007199254740993) == 9007199254740992.0 &&
+            math::from_int(-9007199254740995) == -9007199254740996.0)
+    testing::assert_true(&mut t, "from_int big", math::from_int(100000000000000000000) == 1e20)
+    testing::assert_eq_int(&mut t, "negative float_to_bits", math::float_to_bits(-2.0), 13835058055282163712)
+    testing::assert_true(&mut t, "negative bits_to_float", math::bits_to_float(13835058055282163712) == -2.0)
+    testing::assert_eq_int(&mut t, "literal subnormal", math::float_to_bits(5e-324), 1)
+    testing::assert_eq_int(&mut t, "literal max", math::float_to_bits(1.7976931348623157e308), 9218868437227405311)
+    testing::assert_eq_int(&mut t, "sqrt correctly rounded", math::float_to_bits(math::sqrt(2.0)), 4609047870845172685)
+    testing::assert_eq_int(&mut t, "sqrt subnormal", math::float_to_bits(math::sqrt(5e-324)), 2188749418902061056)
+    testing::assert_true(&mut t, "sqrt edges", math::sqrt(0.25) == 0.5 && math::is_nan(math::sqrt(-1.0)) &&
+            math::is_nan(math::sqrt(math::nan())) && math::is_inf(math::sqrt(math::inf())) && math::signbit(math::sqrt(-0.0)))
+    testing::assert_true(&mut t, "abs clears sign", math::abs(-2.5) == 2.5 && math::abs(2.5) == 2.5 &&
+            !math::signbit(math::abs(-0.0)) && !math::signbit(math::abs(0.0 - math::nan())))
+    testing::assert_true(&mut t, "trunc keeps zero sign", math::signbit(math::trunc(-0.5)) && !math::signbit(math::trunc(0.5)))
+    testing::assert_true(&mut t, "floor ceil round", math::floor(-0.5) == -1.0 && math::floor(2.9) == 2.0 &&
+            math::ceil(-2.9) == -2.0 && math::ceil(2.1) == 3.0 && math::round(-2.5) == -3.0)
     testing::assert_eq_int(&mut t, "bits ones_count32", bits::ones_count32(0x55aa00ff), 16)
     testing::assert_eq_int(&mut t, "bits leading_zeros32", bits::leading_zeros32(1), 31)
     testing::assert_eq_int(&mut t, "bits rotr32", bits::rotr32(1, 1), 2147483648)
