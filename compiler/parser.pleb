@@ -563,7 +563,7 @@ func expression(p: &mut Parser, tokens: &list<Token>) (int, err) {
             root := task_token(task.clone())
             children := values.slice(task.4.clone(), values.len())
             if children.len() > 0 {
-                last_node := p.nodes[children[children.len() - 1].clone()].clone()
+                last_node := arena::get(&p.nodes, children[children.len() - 1] - p.base.clone())
                 root.3 = last_node.3
             }
             values = values.slice(0, task.4)

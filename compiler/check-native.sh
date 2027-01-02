@@ -11870,6 +11870,29 @@ PLEB
 /usr/bin/env -i PATH= "$compiler" "$target" "$scratch/multi-result-argument.pleb" "$scratch/multi-result-argument"
 verify_native_image "$scratch/multi-result-argument"
 test "$(/usr/bin/env -i PATH= "$scratch/multi-result-argument")" = "7 seven"
+
+# An anonymous function is parsed with node numbers that do not begin at 0.
+# The end of an else-if chain in an expression took them for places in the
+# list of nodes, and the compiler stopped with an index out of range.
+cat > "$scratch/anonymous-else-if.pleb" <<'PLEB'
+import std/io
+
+func apply(f: func(int) str, x: int) str { return f(x) }
+
+func main() err {
+    out := ""
+    for i := 0; i < 4; i = i + 1 {
+        out = out + apply(func(x: int) str {
+            name := if x == 0 { "a" } else if x == 1 { "b" } else if x == 2 { "c" } else { "d" }
+            return name
+        }, i.clone())
+    }
+    return io::print(out)
+}
+PLEB
+/usr/bin/env -i PATH= "$compiler" "$target" "$scratch/anonymous-else-if.pleb" "$scratch/anonymous-else-if"
+verify_native_image "$scratch/anonymous-else-if"
+test "$(/usr/bin/env -i PATH= "$scratch/anonymous-else-if")" = "abcd"
 fi
 
 printf 'Native loops, scans, runtime lists, and executable installation passed for %s\n' "$target"
