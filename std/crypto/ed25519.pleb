@@ -58,31 +58,6 @@ func mod_norm(x: int, m: int) int {
     return r
 }
 
-func mod_pow(base: int, exp: int, m: int) int {
-    d := m.clone()
-    if d == 0 { return 0 }
-    res := 1
-    b   := mod_norm(base, m.clone())
-    e   := exp
-    for e > 0 {
-        if e.clone() % 2 == 1 {
-            dm := m.clone()
-            if dm == 0 { return 0 }
-            res = (res * b.clone()) % dm
-        }
-        ds := m.clone()
-        if ds == 0 { return 0 }
-        b = (b.clone() * b) % ds
-        e = e / 2
-    }
-    return res
-}
-
-func mod_inv_p(x: int) int {
-    p := field_p()
-    return mod_pow(x, p.clone() - 2, p)
-}
-
 func le_to_int(bs: &list<byte>, start: int, count: int) int {
     acc  := 0
     mult := 1
@@ -375,84 +350,111 @@ func x25519_public(private_key: &list<byte>) (list<byte>, err) {
     return x25519(private_key, &base)
 }
 
-# Extended homogeneous point (X, Y, Z, T) on twisted Edwards curve -x^2 + y^2 = 1 + d*x^2*y^2.
-func point_add(p1: (int, int, int, int), p2: (int, int, int, int)) (int, int, int, int) {
-    p  := field_p()
-    d  := curve_d()
-    a  := mod_norm((p1.1.clone() - p1.0.clone()) * (p2.1.clone() - p2.0.clone()), p.clone())
-    b  := mod_norm((p1.1.clone() + p1.0.clone()) * (p2.1.clone() + p2.0.clone()), p.clone())
-    c  := mod_norm(2 * p1.3 * p2.3 * d, p.clone())
-    dd := mod_norm(2 * p1.2 * p2.2, p.clone())
-    e  := mod_norm(b.clone() - a.clone(), p.clone())
-    f  := mod_norm(dd.clone() - c.clone(), p.clone())
-    g  := mod_norm(dd + c, p.clone())
-    h  := mod_norm(b + a, p.clone())
-    x3 := mod_norm(e.clone() * f.clone(), p.clone())
-    y3 := mod_norm(g.clone() * h.clone(), p.clone())
-    t3 := mod_norm(e * h, p.clone())
-    z3 := mod_norm(f * g, p)
-    return x3, y3, z3, t3
+# Points are (X, Y, Z, T) in extended coordinates over field elements, with x = X / Z, y = Y / Z and x * y = T / Z. No
+# branch and no list index depends on a secret.
+
+# Returns the constant d of the curve.
+func fe_d() Fe {
+    raw := int_to_le32(curve_d())
+    return fe_from_bytes(&raw)
 }
 
-func point_mul(s: int, pt: (int, int, int, int)) (int, int, int, int) {
-    q := (0, 1, 1, 0)
-    r := pt
-    e := s
-    for e > 0 {
-        if e.clone() % 2 == 1 { q = point_add(q, r.clone()) }
-        r = point_add(r.clone(), r)
-        e = e / 2
+# Adds two points. The formula also holds for a point and itself, and for the neutral point.
+func point_add(p1: (Fe, Fe, Fe, Fe), p2: (Fe, Fe, Fe, Fe), d: &Fe) (Fe, Fe, Fe, Fe) {
+    a  := fe_mul(fe_sub(p1.1.clone(), p1.0.clone()), fe_sub(p2.1.clone(), p2.0.clone()))
+    b  := fe_mul(fe_add(p1.1, p1.0), fe_add(p2.1, p2.0))
+    tt := fe_mul(p1.3, p2.3)
+    c  := fe_mul(fe_add(tt.clone(), tt), d.clone())
+    dd := fe_mul(fe_add(p1.2.clone(), p1.2), p2.2)
+    e  := fe_sub(b.clone(), a.clone())
+    f  := fe_sub(dd.clone(), c.clone())
+    g  := fe_add(dd, c)
+    h  := fe_add(b, a)
+    return fe_mul(e.clone(), f.clone()), fe_mul(g.clone(), h.clone()), fe_mul(f, g), fe_mul(e, h)
+}
+
+# Multiplies a point by a scalar of 32 little-endian bytes, in the same steps for every scalar.
+func point_mul(scalar: &list<byte>, pt: (Fe, Fe, Fe, Fe)) (Fe, Fe, Fe, Fe) {
+    d    := fe_d()
+    zero := (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    one  := (1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    q    := (zero.clone(), one.clone(), one, zero)
+    for i := 255; i >= 0; i = i - 1 {
+        q = point_add(q.clone(), q, &d)
+        more := point_add(q.clone(), pt.clone(), &d)
+        bit := bits::bit_and(bits::shr(bits::byte_to_int(scalar[i.clone() / 8].clone()), i.clone() %
+                8), 1)
+        x, x0 := fe_swap_if(bit.clone(), q.0, more.0)
+        y, y0 := fe_swap_if(bit.clone(), q.1, more.1)
+        z, z0 := fe_swap_if(bit.clone(), q.2, more.2)
+        t, t0 := fe_swap_if(bit, q.3, more.3)
+        q = (x, y, z, t)
     }
     return q
 }
 
-func base_point() (int, int, int, int) {
-    p  := field_p()
-    bx := base_x()
-    by := base_y()
-    return bx.clone(), by.clone(), 1, mod_norm(bx * by, p)
+func base_point() (Fe, Fe, Fe, Fe) {
+    xb := int_to_le32(base_x())
+    yb := int_to_le32(base_y())
+    x  := fe_from_bytes(&xb)
+    y  := fe_from_bytes(&yb)
+    return x.clone(), y.clone(), (1, 0, 0, 0, 0, 0, 0, 0, 0, 0), fe_mul(x, y)
 }
 
-func point_encode(pt: (int, int, int, int)) list<byte> {
-    p    := field_p()
-    zinv := mod_inv_p(pt.2)
-    x    := mod_norm(pt.0 * zinv.clone(), p.clone())
-    y    := mod_norm(pt.1 * zinv, p)
-    out  := int_to_le32(y)
-    if x % 2 == 1 {
-        out[31] = bits::low_byte(bits::bit_or(bits::byte_to_int(out[31].clone()), 128))
-    }
+func point_encode(pt: (Fe, Fe, Fe, Fe)) list<byte> {
+    zinv := fe_invert(pt.2)
+    x    := fe_to_bytes(fe_mul(pt.0, zinv.clone()))
+    out  := fe_to_bytes(fe_mul(pt.1, zinv))
+    sign := bits::bit_and(bits::byte_to_int(x[0].clone()), 1)
+    out[31] = bits::low_byte(bits::bit_or(bits::byte_to_int(out[31].clone()), sign * 128))
     return out
 }
 
-func point_decode(enc: &list<byte>) ((int, int, int, int), err) {
-    empty := (0, 1, 1, 0)
+# Computes f^((p - 5) / 8), from which a square root follows.
+func fe_root_power(f: Fe) Fe {
+    z2   := fe_square(f.clone())
+    z9   := fe_mul(fe_square_times(z2.clone(), 2), f.clone())
+    z11  := fe_mul(z9.clone(), z2)
+    z5   := fe_mul(fe_square(z11), z9)
+    z10  := fe_mul(fe_square_times(z5.clone(), 5), z5)
+    z20  := fe_mul(fe_square_times(z10.clone(), 10), z10.clone())
+    z40  := fe_mul(fe_square_times(z20.clone(), 20), z20)
+    z50  := fe_mul(fe_square_times(z40, 10), z10)
+    z100 := fe_mul(fe_square_times(z50.clone(), 50), z50.clone())
+    z200 := fe_mul(fe_square_times(z100.clone(), 100), z100)
+    z250 := fe_mul(fe_square_times(z200, 50), z50)
+    return fe_mul(fe_square_times(z250, 2), f)
+}
+
+func point_decode(enc: &list<byte>) ((Fe, Fe, Fe, Fe), err) {
+    zero  := (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    one   := (1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    empty := (zero.clone(), one.clone(), one.clone(), zero.clone())
     if enc.len() != 32 { return empty, error("ed25519: encoded point must be 32 bytes") }
-    p    := field_p()
-    d    := curve_d()
     sign := bits::bit_and(bits::shr(bits::byte_to_int(enc[31].clone()), 7), 1)
     yb   := enc.clone()
     yb[31] = bits::low_byte(bits::bit_and(bits::byte_to_int(yb[31].clone()), 127))
-    y := le_to_int(&yb, 0, 32)
-    if y >= p { return empty, error("ed25519: non-canonical y coordinate") }
-    y2 := mod_norm(y.clone() * y.clone(), p.clone())
-    u := mod_norm(y2.clone() - 1, p.clone())
-    v := mod_norm(d * y2 + 1, p.clone())
-    v3 := mod_norm(mod_norm(v.clone() * v.clone(), p.clone()) * v.clone(), p.clone())
-    v7 := mod_norm(mod_norm(v3.clone() * v3.clone(), p.clone()) * v.clone(), p.clone())
-    x := mod_norm(u.clone() * v3 * mod_pow(mod_norm(u.clone() * v7, p.clone()), (p.clone() - 5) / 8,
-            p.clone()), p.clone())
-    chk := mod_norm(v.clone() * mod_norm(x.clone() * x.clone(), p.clone()), p.clone())
-    if chk != u {
-        if chk == mod_norm(0 - u.clone(), p.clone()) {
-            x = mod_norm(x * sqrt_m1(), p.clone())
+    y := fe_from_bytes(&yb)
+    if fe_to_bytes(y.clone()) != yb { return empty, error("ed25519: non-canonical y coordinate") }
+    y2    := fe_square(y.clone())
+    u     := fe_mul(fe_sub(y2.clone(), one.clone()), one.clone())
+    v     := fe_mul(fe_add(fe_mul(fe_d(), y2), one.clone()), one.clone())
+    v3    := fe_mul(fe_square(v.clone()), v.clone())
+    v7    := fe_mul(fe_square(v3.clone()), v.clone())
+    x     := fe_mul(fe_mul(u.clone(), v3), fe_root_power(fe_mul(u.clone(), v7)))
+    check := fe_to_bytes(fe_mul(v, fe_square(x.clone())))
+    if check != fe_to_bytes(u.clone()) {
+        if check == fe_to_bytes(fe_sub(zero.clone(), u)) {
+            root := int_to_le32(sqrt_m1())
+            x = fe_mul(x, fe_from_bytes(&root))
         } else {
             return empty, error("ed25519: point not on curve")
         }
     }
-    if x == 0 && sign == 1 { return empty, error("ed25519: invalid sign bit for x == 0") }
-    if x.clone() % 2 != sign { x = mod_norm(p.clone() - x, p.clone()) }
-    return (x.clone(), y.clone(), 1, mod_norm(x * y, p)), noerr
+    xb := fe_to_bytes(x.clone())
+    if sign == 1 && xb == int_to_le32(0) { return empty, error("ed25519: invalid sign bit for x == 0") }
+    if bits::bit_and(bits::byte_to_int(xb[0].clone()), 1) != sign { x = fe_mul(fe_sub(zero, x), one.clone()) }
+    return (x.clone(), y.clone(), one, fe_mul(x, y)), noerr
 }
 
 func expand_seed(seed: &list<byte>) (int, list<byte>) {
@@ -470,8 +472,8 @@ func expand_seed(seed: &list<byte>) (int, list<byte>) {
 func public_key(seed: &list<byte>) (list<byte>, err) {
     if !valid_key_len(seed.len()) { return [], error("ed25519: seed must be 32 bytes") }
     a, prefix := expand_seed(seed)
-    pt := point_mul(a, base_point())
-    return point_encode(pt), noerr
+    ab := int_to_le32(a)
+    return point_encode(point_mul(&ab, base_point())), noerr
 }
 
 # Signs message with a 32-byte Ed25519 private seed, producing a 64-byte RFC 8032 signature.
@@ -479,13 +481,15 @@ func sign(seed: &list<byte>, message: &list<byte>) (list<byte>, err) {
     if !valid_key_len(seed.len()) { return [], error("ed25519: seed must be 32 bytes") }
     l := group_l()
     a, prefix := expand_seed(seed)
-    pub_enc := point_encode(point_mul(a.clone(), base_point()))
+    ab      := int_to_le32(a.clone())
+    pub_enc := point_encode(point_mul(&ab, base_point()))
     # r = SHA-512(prefix || message) mod L
     r_in := prefix
     for i := 0; i < message.len(); i = i + 1 { r_in.push(message[i.clone()].clone()) }
     r_hash := sha512::sum(&r_in)
     r      := mod_norm(le_to_int(&r_hash, 0, 64), l.clone())
-    r_enc  := point_encode(point_mul(r.clone(), base_point()))
+    rb     := int_to_le32(r.clone())
+    r_enc  := point_encode(point_mul(&rb, base_point()))
     # k = SHA-512(R || A || message) mod L
     k_in := r_enc.clone()
     for b in pub_enc { k_in.push(b) }
@@ -515,12 +519,15 @@ func verify(pub_key: &list<byte>, message: &list<byte>, signature: &list<byte>) 
     for i := 0; i < 32; i = i + 1 { k_in.push(pub_key[i.clone()].clone()) }
     for i := 0; i < message.len(); i = i + 1 { k_in.push(message[i.clone()].clone()) }
     k_hash := sha512::sum(&k_in)
-    k := mod_norm(le_to_int(&k_hash, 0, 64), l)
-    lhs := point_mul(s, base_point())
-    rhs := point_add(r_pt, point_mul(k, a_pt))
-    p := field_p()
-    ok_x := mod_norm(lhs.0 * rhs.2.clone(), p.clone()) == mod_norm(rhs.0 * lhs.2.clone(), p.clone())
-    ok_y := mod_norm(lhs.1 * rhs.2, p.clone()) == mod_norm(rhs.1 * lhs.2, p)
+    k      := mod_norm(le_to_int(&k_hash, 0, 64), l)
+    sb     := int_to_le32(s)
+    kb     := int_to_le32(k)
+    d      := fe_d()
+    lhs    := point_mul(&sb, base_point())
+    rhs    := point_add(r_pt, point_mul(&kb, a_pt), &d)
+    # Compares X / Z and Y / Z without dividing.
+    ok_x := fe_to_bytes(fe_mul(lhs.0, rhs.2.clone())) == fe_to_bytes(fe_mul(rhs.0, lhs.2.clone()))
+    ok_y := fe_to_bytes(fe_mul(lhs.1, rhs.2)) == fe_to_bytes(fe_mul(rhs.1, lhs.2))
     return ok_x && ok_y, noerr
 }
 

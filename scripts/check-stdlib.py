@@ -320,7 +320,38 @@ import std/math/bits
 import std/os
 import std/path
 import std/str
+import std/task
 import std/testing
+
+func ed25519_in_task() err {
+    seed, e1 := hex::decode("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")
+    if e1 != noerr { return e1 }
+    want_pub := "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
+    msg, e2 := hex::decode("af82")
+    if e2 != noerr { return e2 }
+    want_sig := "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"
+    pub, e3 := ed25519::public_key(&seed)
+    if e3 != noerr { return e3 }
+    if hex::encode(&pub) != want_pub { return error("public key") }
+    sig, e4 := ed25519::sign(&seed, &msg)
+    if e4 != noerr { return e4 }
+    if hex::encode(&sig) != want_sig { return error("signature") }
+    ok, e5 := ed25519::verify(&pub, &msg, &sig)
+    if e5 != noerr { return e5 }
+    # The same signature with the group order added to S.
+    twin, e6 := hex::decode("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac05d391b0a77904e98404ef037747a56e4a7c15e9716ed28dc027beceea1ec41a")
+    if e6 != noerr { return e6 }
+    twin_ok, e7 := ed25519::verify(&pub, &msg, &twin)
+    if e7 != noerr { return e7 }
+    # y = 2 is not on the curve.
+    off := pub.clone()
+    for i := 0; i < 32; i = i + 1 { off[i.clone()] = 0x00 }
+    off[0] = 0x02
+    off_ok, e8 := ed25519::verify(&off, &msg, &sig)
+    if e8 != noerr { return e8 }
+    if !ok || twin_ok || off_ok { return error("verify") }
+    return noerr
+}
 
 func main() err {
     t := testing::new("tier2-crypto-enc")
@@ -549,6 +580,8 @@ func main() err {
     ed_bad, e_edvb := ed25519::verify(&ed_pub, &other_msg, &ed_sig)
     testing::assert_true(&mut t, "ed25519 verify bad", e_edvb == noerr)
     testing::assert_eq_bool(&mut t, "ed25519 rejects bad msg", ed_bad, false)
+    ed_h := task::spawn(ed25519_in_task)
+    testing::assert_true(&mut t, "ed25519 within the stack of a task", ed_h.join() == noerr)
 
     # RFC 4648 base64 & binary & csv & toml & encoding/json
     foobar_b := "foobar".bytes()
