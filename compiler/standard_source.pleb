@@ -10050,6 +10050,14 @@ func std_mod_crypto_sha256() list<str> {
         "# Eight 32-bit words: the state between two blocks, or half of a block.",
         "type State = (int, int, int, int, int, int, int, int)",
         "",
+        "# A digest in the making, for data that comes in pieces: new(), write() as often as it takes, digest().",
+        "struct Hash {",
+        "    state: State,",
+        "    # What does not fill a block yet.",
+        "    rest: list<byte>,",
+        "    size: int,",
+        "}",
+        "",
         "# Digest size in bytes (32) and internal block size in bytes (64).",
         "func digest_size() int { return 32 }",
         "func block_size() int { return 64 }",
@@ -10286,22 +10294,43 @@ func std_mod_crypto_sha256() list<str> {
         "            at.clone() + 20), word_at(data, at.clone() + 24), word_at(data, at.clone() + 28))",
         "}",
         "",
-        "# Computes the 32-byte SHA-256 digest of data.",
-        "func sum(data: &list<byte>) list<byte> {",
-        "    state := (0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,",
-        "            0x5be0cd19)",
-        "    # Whole blocks are read where they are. What is left is copied and padded.",
-        "    whole := data.len() - data.len() % 64",
-        "    for off := 0; off < whole; off = off + 64 {",
-        "        state = mix_words(state, words_at(data, off.clone()), words_at(data, off.clone() + 32))",
+        "# Starts a digest.",
+        "func new() Hash {",
+        "    return Hash{state: (0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c,",
+        "            0x1f83d9ab, 0x5be0cd19),",
+        "            rest: [], size: 0}",
+        "}",
+        "",
+        "# Adds data to a digest.",
+        "func write(h: &mut Hash, data: &list<byte>) {",
+        "    at := 0",
+        "    h.size = h.size + data.len()",
+        "    if h.rest.len() > 0 {",
+        "        at = if data.len() < 64 - h.rest.len() { data.len() } else { 64 - h.rest.len() }",
+        "        h.rest = h.rest.clone() + data.slice(0, at.clone())",
+        "        if h.rest.len() < 64 { return }",
+        "        h.state = mix_words(h.state.clone(), words_at(&h.rest, 0), words_at(&h.rest, 32))",
+        "        h.rest = []",
         "    }",
-        "    last: list<byte>",
-        "    for i := whole; i < data.len(); i = i + 1 { last.push(data[i.clone()].clone()) }",
+        "    # Whole blocks are read where they are.",
+        "    state := h.state.clone()",
+        "    for at + 64 <= data.len() {",
+        "        state = mix_words(state, words_at(data, at.clone()), words_at(data, at + 32))",
+        "        at = at + 64",
+        "    }",
+        "    h.state = state",
+        "    h.rest = data.slice(at, data.len())",
+        "}",
+        "",
+        "# Returns the digest of what has been written so far, 32 bytes. More can be written after that.",
+        "func digest(h: &Hash) list<byte> {",
+        "    last := h.rest.clone()",
         "    last.push(0x80)",
         "    for last.len() % 64 != 56 { last.push(0x00) }",
-        "    for b in binary::put_u64_be(data.len() * 8) { last.push(b) }",
+        "    for b in binary::put_u64_be(h.size * 8) { last.push(b) }",
+        "    state := h.state.clone()",
         "    for off := 0; off < last.len(); off = off + 64 {",
-        "        state = mix_words(state, words_at(&last, off.clone()), words_at(&last, off.clone() + 32))",
+        "        state = mix_words(state, words_at(&last, off.clone()), words_at(&last, off + 32))",
         "    }",
         "    out: list<byte>",
         "    h0, h1, h2, h3, h4, h5, h6, h7 := state",
@@ -10309,6 +10338,13 @@ func std_mod_crypto_sha256() list<str> {
         "        for b in binary::put_u32_be(word) { out.push(b) }",
         "    }",
         "    return out",
+        "}",
+        "",
+        "# Computes the 32-byte SHA-256 digest of data.",
+        "func sum(data: &list<byte>) list<byte> {",
+        "    h := new()",
+        "    write(&mut h, data)",
+        "    return digest(&h)",
         "}",
         "",
         "# Computes the 32-byte SHA-256 digest of a UTF-8 string.",
@@ -10480,6 +10516,20 @@ func std_mod_crypto_sha512() list<str> {
         "",
         "# Computes the 64-byte FIPS 180-4 SHA-512 digest of data.",
         "func sum(data: &list<byte>) list<byte> {",
+        "    return sum_from([(0x6a09e667, 0xf3bcc908), (0xbb67ae85, 0x84caa73b), (0x3c6ef372, 0xfe94f82b),",
+        "            (0xa54ff53a, 0x5f1d36f1), (0x510e527f, 0xade682d1), (0x9b05688c, 0x2b3e6c1f),",
+        "            (0x1f83d9ab, 0xfb41bd6b), (0x5be0cd19, 0x137e2179)], data)",
+        "}",
+        "",
+        "# Computes the 48-byte FIPS 180-4 SHA-384 digest of data.",
+        "func sum384(data: &list<byte>) list<byte> {",
+        "    return sum_from([(0xcbbb9d5d, 0xc1059ed8), (0x629a292a, 0x367cd507), (0x9159015a, 0x3070dd17),",
+        "            (0x152fecd8, 0xf70e5939), (0x67332667, 0xffc00b31), (0x8eb44a87, 0x68581511),",
+        "            (0xdb0c2e0d, 0x64f98fa7), (0x47b5481d, 0xbefa4fa4)], data).slice(0, 48)",
+        "}",
+        "",
+        "# Computes the digest that starts from these eight words.",
+        "func sum_from(start: list<(int, int)>, data: &list<byte>) list<byte> {",
         "    k       := sha512_k()",
         "    msg     := data.clone()",
         "    bit_len := msg.len() * 8",
@@ -10487,14 +10537,14 @@ func std_mod_crypto_sha512() list<str> {
         "    for msg.len() % 128 != 112 { msg.push(0x00) }",
         "    for i := 0; i < 8; i = i + 1 { msg.push(0x00) }",
         "    for b in binary::put_u64_be(bit_len) { msg.push(b) }",
-        "    h0 := (0x6a09e667, 0xf3bcc908)",
-        "    h1 := (0xbb67ae85, 0x84caa73b)",
-        "    h2 := (0x3c6ef372, 0xfe94f82b)",
-        "    h3 := (0xa54ff53a, 0x5f1d36f1)",
-        "    h4 := (0x510e527f, 0xade682d1)",
-        "    h5 := (0x9b05688c, 0x2b3e6c1f)",
-        "    h6 := (0x1f83d9ab, 0xfb41bd6b)",
-        "    h7 := (0x5be0cd19, 0x137e2179)",
+        "    h0 := start[0].clone()",
+        "    h1 := start[1].clone()",
+        "    h2 := start[2].clone()",
+        "    h3 := start[3].clone()",
+        "    h4 := start[4].clone()",
+        "    h5 := start[5].clone()",
+        "    h6 := start[6].clone()",
+        "    h7 := start[7].clone()",
         "    w: list<(int, int)>",
         "    for i := 0; i < 80; i = i + 1 { w.push((0, 0)) }",
         "    for off := 0; off < msg.len(); off = off + 128 {",
@@ -18665,6 +18715,9 @@ func std_exp_crypto_sha256() (list<(str, str)>, list<(str, list<(str, str)>)>, l
         ("mix_words", "func(State, State, State) State"),
         ("word_at", "func(&list<byte>, int) int"),
         ("words_at", "func(&list<byte>, int) State"),
+        ("new", "func() std:std_crypto_sha256::Hash"),
+        ("write", "func(&mut std:std_crypto_sha256::Hash, &list<byte>)"),
+        ("digest", "func(&std:std_crypto_sha256::Hash) list<byte>"),
         ("sum", "func(&list<byte>) list<byte>"),
         ("sum_str", "func(str) list<byte>"),
         ("sum_hex", "func(&list<byte>) str"),
@@ -18672,12 +18725,13 @@ func std_exp_crypto_sha256() (list<(str, str)>, list<(str, list<(str, str)>)>, l
     ]
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
     ]
     choices: list<(str, list<(str, list<str>)>)>
     aliases: list<(str, str)> = [
         ("State", "(int, int, int, int, int, int, int, int)"),
     ]
-    locals: list<str>
+    locals: list<str> = ["Hash"]
     return funcs, structs, choices, aliases, locals, true
 }
 
@@ -18694,6 +18748,8 @@ func std_exp_crypto_sha512() (list<(str, str)>, list<(str, list<(str, str)>)>, l
         ("u64_shr", "func((int, int), int) (int, int)"),
         ("sha512_k", "func() list<(int, int)>"),
         ("sum", "func(&list<byte>) list<byte>"),
+        ("sum384", "func(&list<byte>) list<byte>"),
+        ("sum_from", "func(list<(int, int)>, &list<byte>) list<byte>"),
         ("sum_str", "func(str) list<byte>"),
         ("sum_hex", "func(&list<byte>) str"),
         ("hex_str", "func(str) str"),
@@ -18723,6 +18779,7 @@ func std_exp_crypto_hmac() (list<(str, str)>, list<(str, list<(str, str)>)>, lis
     ]
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
     ]
     choices: list<(str, list<(str, list<str>)>)>
     aliases: list<(str, str)>
@@ -18750,6 +18807,7 @@ func std_exp_crypto_aes() (list<(str, str)>, list<(str, list<(str, str)>)>, list
     ]
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
     ]
     choices: list<(str, list<(str, list<str>)>)>
     aliases: list<(str, str)>
@@ -18778,6 +18836,7 @@ func std_exp_crypto_chacha20() (list<(str, str)>, list<(str, list<(str, str)>)>,
     ]
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
     ]
     choices: list<(str, list<(str, list<str>)>)>
     aliases: list<(str, str)>
@@ -18882,6 +18941,7 @@ func std_exp_crypto_p256() (list<(str, str)>, list<(str, list<(str, str)>)>, lis
     ]
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
     ]
     choices: list<(str, list<(str, list<str>)>)>
     aliases: list<(str, str)> = [
@@ -18909,6 +18969,7 @@ func std_exp_crypto_keys() (list<(str, str)>, list<(str, list<(str, str)>)>, lis
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
         ("std:std_crypto_keys::KeyPair", [("hosts", "list<str>"), ("chain", "list<list<byte>>"), ("key", "list<byte>"), ("table", "list<int>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
         ("std:std_str::Builder", [("chunks", "list<str>")]),
     ]
     choices: list<(str, list<(str, list<str>)>)>
@@ -19092,6 +19153,7 @@ func std_exp_crypto_tls() (list<(str, str)>, list<(str, list<(str, str)>)>, list
     structs: list<(str, list<(str, str)>)> = [
         ("std:std_bytes::Buffer", [("data", "list<byte>")]),
         ("std:std_crypto_keys::KeyPair", [("hosts", "list<str>"), ("chain", "list<list<byte>>"), ("key", "list<byte>"), ("table", "list<int>")]),
+        ("std:std_crypto_sha256::Hash", [("state", "State"), ("rest", "list<byte>"), ("size", "int")]),
         ("std:std_crypto_tls::Hello", [("session_id", "list<byte>"), ("server_name", "str"), ("key_share", "list<byte>"), ("has_shares", "bool"), ("tls13", "bool"), ("cipher", "bool"), ("group", "bool"), ("signature", "bool"), ("offers_alpn", "bool"), ("offers_http1", "bool")]),
         ("std:std_crypto_tls::Server", [("certs", "list<std:std_crypto_keys::KeyPair>"), ("stage", "std:std_crypto_tls::Stage"), ("inbox", "list<byte>"), ("handshake", "list<byte>"), ("transcript", "list<byte>"), ("reading", "std:std_crypto_tls::Traffic"), ("writing", "std:std_crypto_tls::Traffic"), ("next_read", "list<byte>"), ("flight_hash", "list<byte>"), ("server_name", "str")]),
         ("std:std_crypto_tls::TlsConn", [("conn", "std:std_net::TcpConn"), ("server", "std:std_crypto_tls::Server"), ("buf", "list<byte>")]),

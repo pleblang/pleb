@@ -1698,6 +1698,57 @@ def check_task_poll(compiler: Path, tmp: Path) -> None:
     assert out.strip() == "ok", out
 
 
+SHA_PLEB = r'''
+import std/crypto/sha256
+import std/crypto/sha512
+import std/encoding/hex
+import std/io
+import std/math/bits
+import std/task
+
+func all() err {
+    abc := "abc".bytes()
+    a := sha512::sum384(&abc)
+    if hex::encode(&a) != "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7" { return error("SHA-384") }
+    empty: list<byte>
+    b := sha512::sum384(&empty)
+    if hex::encode(&b) != "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b" { return error("SHA-384 of nothing") }
+    data: list<byte>
+    for i := 0; i < 300; i = i + 1 { data.push(bits::low_byte(i * 7)) }
+    if sha256::sum_hex(&data) != "9a76b8af8f16f19d60de2b3999c22f9d10be4395c90ea3bfc5eb6cd6254243af" { return error("SHA-256") }
+    # However it is cut into pieces, and also if somebody asks in between.
+    for first := 0; first <= 130; first = first + 1 {
+        for step in [1, 63, 64, 65, 200] {
+            h := sha256::new()
+            piece := data.slice(0, first.clone())
+            sha256::write(&mut h, &piece)
+            early := sha256::digest(&h)
+            if early != sha256::sum(&piece) { return error("a digest in between") }
+            for at := first.clone(); at < 300; at = at + step {
+                part := data.slice(at.clone(), if at + step < 300 { at + step } else { 300 })
+                sha256::write(&mut h, &part)
+            }
+            if sha256::digest(&h) != sha256::sum(&data) { return error("pieces of %s after %s", step.to_str(), first.to_str()) }
+        }
+    }
+    return noerr
+}
+
+# In a task, whose stack is small.
+func main() err {
+    h := task::spawn(all)
+    e := h.join()
+    if e != noerr { return e }
+    return io::print("ok")
+}
+'''
+
+
+def check_sha(compiler: Path, tmp: Path) -> None:
+    out = build_and_run(compiler, SHA_PLEB, "sha", tmp, [])
+    assert out.strip() == "ok", out
+
+
 def make_py_png(path: Path) -> None:
     """Write a valid 4x4 8-bit RGBA PNG (filter=0) where every pixel is (10,20,30,255)."""
     w, h = 4, 4
@@ -2535,6 +2586,10 @@ def main() -> int:
         # 10. Asking about a channel while others use it
         out10 = build_and_run(compiler, CHANNEL_STATE_PLEB, "channel_state", tmp, [])
         print(f"  [ok] channel state ({out10.strip()})")
+
+        # 11. SHA-256 in pieces, SHA-384
+        check_sha(compiler, tmp)
+        print("  [ok] SHA-256 in pieces, SHA-384")
 
         elapsed = time.monotonic() - t0
         print(

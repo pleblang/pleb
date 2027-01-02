@@ -7,6 +7,14 @@ import std/math/bits
 # Eight 32-bit words: the state between two blocks, or half of a block.
 type State = (int, int, int, int, int, int, int, int)
 
+# A digest in the making, for data that comes in pieces: new(), write() as often as it takes, digest().
+struct Hash {
+    state: State,
+    # What does not fill a block yet.
+    rest: list<byte>,
+    size: int,
+}
+
 # Digest size in bytes (32) and internal block size in bytes (64).
 func digest_size() int { return 32 }
 func block_size() int { return 64 }
@@ -243,22 +251,43 @@ func words_at(data: &list<byte>, at: int) State {
             at.clone() + 20), word_at(data, at.clone() + 24), word_at(data, at.clone() + 28))
 }
 
-# Computes the 32-byte SHA-256 digest of data.
-func sum(data: &list<byte>) list<byte> {
-    state := (0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-            0x5be0cd19)
-    # Whole blocks are read where they are. What is left is copied and padded.
-    whole := data.len() - data.len() % 64
-    for off := 0; off < whole; off = off + 64 {
-        state = mix_words(state, words_at(data, off.clone()), words_at(data, off.clone() + 32))
+# Starts a digest.
+func new() Hash {
+    return Hash{state: (0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c,
+            0x1f83d9ab, 0x5be0cd19),
+            rest: [], size: 0}
+}
+
+# Adds data to a digest.
+func write(h: &mut Hash, data: &list<byte>) {
+    at := 0
+    h.size = h.size + data.len()
+    if h.rest.len() > 0 {
+        at = if data.len() < 64 - h.rest.len() { data.len() } else { 64 - h.rest.len() }
+        h.rest = h.rest.clone() + data.slice(0, at.clone())
+        if h.rest.len() < 64 { return }
+        h.state = mix_words(h.state.clone(), words_at(&h.rest, 0), words_at(&h.rest, 32))
+        h.rest = []
     }
-    last: list<byte>
-    for i := whole; i < data.len(); i = i + 1 { last.push(data[i.clone()].clone()) }
+    # Whole blocks are read where they are.
+    state := h.state.clone()
+    for at + 64 <= data.len() {
+        state = mix_words(state, words_at(data, at.clone()), words_at(data, at + 32))
+        at = at + 64
+    }
+    h.state = state
+    h.rest = data.slice(at, data.len())
+}
+
+# Returns the digest of what has been written so far, 32 bytes. More can be written after that.
+func digest(h: &Hash) list<byte> {
+    last := h.rest.clone()
     last.push(0x80)
     for last.len() % 64 != 56 { last.push(0x00) }
-    for b in binary::put_u64_be(data.len() * 8) { last.push(b) }
+    for b in binary::put_u64_be(h.size * 8) { last.push(b) }
+    state := h.state.clone()
     for off := 0; off < last.len(); off = off + 64 {
-        state = mix_words(state, words_at(&last, off.clone()), words_at(&last, off.clone() + 32))
+        state = mix_words(state, words_at(&last, off.clone()), words_at(&last, off + 32))
     }
     out: list<byte>
     h0, h1, h2, h3, h4, h5, h6, h7 := state
@@ -266,6 +295,13 @@ func sum(data: &list<byte>) list<byte> {
         for b in binary::put_u32_be(word) { out.push(b) }
     }
     return out
+}
+
+# Computes the 32-byte SHA-256 digest of data.
+func sum(data: &list<byte>) list<byte> {
+    h := new()
+    write(&mut h, data)
+    return digest(&h)
 }
 
 # Computes the 32-byte SHA-256 digest of a UTF-8 string.
